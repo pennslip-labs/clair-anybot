@@ -1,0 +1,2 @@
+- [Anytype API silent failures](anytype-api-silent-failures.md) — probed list of what the MCP API stores wrongly vs. rejects
+- [Anytype plugin ↔ bot connection](anytype-plugin-bot-connection.md) — port 31012, settings.json workaround, write space id
