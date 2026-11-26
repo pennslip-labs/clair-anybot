@@ -1,0 +1,35 @@
+{
+  "$schema": "https://schemas.anytype.io/anyblock/2.0/authoring/properties.schema.json",
+  "formatVersion": "2.0",
+  "properties": [
+    {
+      "name": "ZZ Probe Score",
+      "format": "number"
+    },
+    {
+      "name": "ZZ Probe Stage",
+      "format": "select",
+      "options": [
+        {
+          "name": "Draft",
+          "color": "grey"
+        },
+        {
+          "name": "Done",
+          "color": "lime"
+        }
+      ]
+    },
+    {
+      "name": "ZZ Probe Related",
+      "format": "objects",
+      "object_types": [
+        "ZZ Probe Item"
+      ]
+    },
+    {
+      "name": "ZZ Probe Due",
+      "format": "date"
+    }
+  ]
+}

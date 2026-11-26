@@ -1,0 +1,11 @@
+{
+  "name": "clair-anybot",
+  "owner": { "name": "pennslip-labs" },
+  "plugins": [
+    {
+      "name": "anytype",
+      "source": "./plugins/anytype",
+      "description": "Work with Anytype spaces from Claude: summarize, and create or edit records, types and relations through the Anytype API."
+    }
+  ]
+}

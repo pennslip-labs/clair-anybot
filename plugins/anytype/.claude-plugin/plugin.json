@@ -1,0 +1,39 @@
+{
+  "name": "anytype",
+  "version": "0.5.1",
+  "description": "Work with your Anytype knowledge base: summarize spaces, and create records, types and relations directly in a designated write space through the API (ordered, verified, reversible), or as an AnyBlock v2 import file.",
+  "author": {
+    "name": "Anytype Plugin Author"
+  },
+  "keywords": [
+    "anyblock",
+    "anytype",
+    "import",
+    "knowledge-base",
+    "notes",
+    "relations",
+    "testing",
+    "types"
+  ],
+  "userConfig": {
+    "api_key": {
+      "type": "string",
+      "title": "Anytype API key",
+      "description": "Create one in the Anytype app: App Settings > API Keys > Create new. A key that can see only your testing space is ideal. It is also passed to this plugin's scripts for the session, never printed.",
+      "sensitive": true,
+      "required": true
+    },
+    "api_base_url": {
+      "type": "string",
+      "title": "Anytype API address",
+      "description": "Local address of the Anytype API. Use http://127.0.0.1:31009 for the desktop app, or http://localhost:31012 for anytype-cli.",
+      "default": "http://127.0.0.1:31009"
+    },
+    "write_space_id": {
+      "type": "string",
+      "title": "Write space id",
+      "description": "The one Anytype space the plugin may create content in directly. Leave empty to disable direct writes unless your API key can see only one space. List spaces to find the id.",
+      "required": false
+    }
+  }
+}

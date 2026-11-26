@@ -1,0 +1,1314 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.anytype.io/anyblock/2.0/authoring/object.schema.json",
+  "title": "AnyBlock object — authoring subset",
+  "description": "One object you are creating from nothing: a page, a type, or a template. A strict subset of the full object schema (../object.schema.json): every document valid here is valid there. The full schema also admits what only a live space can produce, such as block ids, attribution, timestamps and legends. Write what the object is and leave the rest out.",
+  "x-app": "Anytype",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Write this file's URL: https://schemas.anytype.io/anyblock/2.0/authoring/object.schema.json"
+    },
+    "formatVersion": {
+      "const": "2.0"
+    },
+    "kind": {
+      "enum": [
+        "page",
+        "object_type",
+        "template"
+      ],
+      "description": "Omit for an ordinary object; absent means page. Write \"object_type\" for a type document and \"template\" for a template. Nothing else is authorable."
+    },
+    "id": {
+      "$ref": "#/$defs/documentId",
+      "description": "This document's bundle-local id, a slug you pick: \"page-welcome\", \"type-habit\". Other files point here with it: a widget target, a link block, a collection's items. Give every document one."
+    },
+    "type": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The object's type, by its NFC display name: a built-in name (\"Page\", \"Task\", \"Collection\") or the Name of a type this bundle declares (\"Habit\"). On a template, write \"template\"."
+    },
+    "template_for": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Templates only: the target type, as its derived id `type-<internal_key>` (\"type-habit\") or its NFC display name (\"Habit\")."
+    },
+    "internal_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[^\u0000-\u001f]+$",
+      "description": "Type documents only: the stored identity used when this type is installed, such as \"habit\". Objects name the type by display name; `template_for` and `object_types` may use `type-<internal_key>`."
+    },
+    "icon": {
+      "$ref": "#/$defs/icon"
+    },
+    "cover": {
+      "$ref": "#/$defs/cover"
+    },
+    "properties": {
+      "$ref": "#/$defs/propertyMap"
+    },
+    "type_settings": {
+      "type": "object",
+      "description": "Type documents only: what the type is. Everything here is optional except that a useful type declares a layout and its properties.",
+      "properties": {
+        "layout": {
+          "enum": [
+            "basic",
+            "profile",
+            "todo",
+            "note"
+          ],
+          "description": "How objects of this type look: \"basic\" (title + content), \"profile\" (round avatar), \"todo\" (checkbox in the title), \"note\" (no title)."
+        },
+        "plural_name": {
+          "type": "string",
+          "description": "The plural display name: \"Habits\"."
+        },
+        "default_template": {
+          "$ref": "#/$defs/documentId",
+          "description": "The id of a template document in this bundle that new objects of this type start from."
+        },
+        "default_view": {
+          "enum": [
+            "table",
+            "list",
+            "gallery",
+            "kanban",
+            "calendar"
+          ],
+          "description": "Which view the type opens with. Declare the views themselves in a dataview block on this document."
+        },
+        "property_definitions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/propertyDefinition"
+          },
+          "description": "The type's properties, in display order. An entry names a property (by `property` or `name`) and says where it shows (`section`). Its format and options live here or in properties.json."
+        }
+      },
+      "additionalProperties": false
+    },
+    "blocks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/block"
+      },
+      "description": "The document's content, top to bottom, as one flat array. Nesting is the per-block `indent`. No ids: the app assigns them."
+    },
+    "query_source": {
+      "type": "object",
+      "description": "For query objects (type \"Query\"): what the query ranges over. A type target matches objects of that type; a property target matches objects carrying it. Several targets combine with `or`.",
+      "properties": {
+        "types": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Type targets, each the type's derived id `type-<internal_key>` (\"type-habit\") or its NFC display name (\"Habit\")."
+        },
+        "properties": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[^\u0000-\u001f]+$"
+          },
+          "description": "Property targets, each the property's stored internal key, bare (\"lastModifiedDate\"), the same key properties.json states as `internal_key`. A key this bundle mints must be defined there."
+        }
+      },
+      "additionalProperties": false
+    },
+    "collection_items": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/documentId"
+      },
+      "description": "For collections (type \"Collection\"): member objects by bundle-local id, in order. Absent and [] both mean empty. May coexist with `query_source`; a dataview selects one source and never switches."
+    }
+  },
+  "required": [
+    "formatVersion"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "object_type"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "required": [
+          "internal_key",
+          "type_settings",
+          "properties"
+        ]
+      },
+      "else": {
+        "properties": {
+          "internal_key": false,
+          "type_settings": false
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "template"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "required": [
+          "type",
+          "template_for"
+        ]
+      },
+      "else": {
+        "properties": {
+          "template_for": false
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "id": {
+            "pattern": "^type-"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "then": {
+        "required": [
+          "kind",
+          "internal_key"
+        ],
+        "properties": {
+          "kind": {
+            "const": "object_type"
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "documentId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$",
+      "not": {
+        "anyOf": [
+          {
+            "enum": [
+              "favorite",
+              "recent",
+              "recentOpen",
+              "set",
+              "collection",
+              "allObjects",
+              "chat",
+              "bin",
+              "widgets",
+              "graph"
+            ]
+          },
+          {
+            "pattern": "^participant-"
+          }
+        ]
+      },
+      "description": "A bundle-local id: letters, digits, `-` and `_`, never starting with `_` and never a reserved listing word. `type-<internal_key>` belongs only to the type document it names."
+    },
+    "propertyMap": {
+      "type": "object",
+      "description": "The object's property values, keyed by property name: `Name` (the title), `Description`, and the names this bundle's types and properties.json declare. Value shape follows the property's format:\n  text, url, email, phone: a string\n  number: a number\n  checkbox: a boolean\n  date: an RFC 3339 UTC string (\"2026-07-06T15:04:05Z\")\n  select, multi_select: an array of option names\n  objects, files: an array of bundle-local ids\n  `Layout align`: an alignment name (see $defs/blockAlign)\nAn absent key means not set. Keys resolve case- and separator-insensitively, so \"Creation date\", `created_date` and `createdDate` are one key. `Favorited: true` pins the object to Favorites. The icon and cover are envelope fields; do not write ids, timestamps or attribution here at all.",
+      "propertyNames": {
+        "pattern": "^[^\u0000-\u001f]+$",
+        "maxLength": 128,
+        "not": {
+          "enum": [
+            "id",
+            "type",
+            "layout",
+            "resolved_layout",
+            "resolvedLayout",
+            "icon_emoji",
+            "iconEmoji",
+            "icon_image",
+            "iconImage",
+            "icon_name",
+            "iconName",
+            "icon_option",
+            "iconOption",
+            "cover_id",
+            "coverId",
+            "cover_type",
+            "coverType",
+            "cover_scale",
+            "coverScale",
+            "cover_x",
+            "coverX",
+            "cover_y",
+            "coverY",
+            "creator",
+            "Created by",
+            "created_date",
+            "createdDate",
+            "Creation date",
+            "last_modified_by",
+            "lastModifiedBy",
+            "Last modified by",
+            "last_modified_date",
+            "lastModifiedDate",
+            "Last modified date",
+            "added_date",
+            "addedDate",
+            "Added date",
+            "space_id",
+            "spaceId",
+            "unique_key",
+            "uniqueKey",
+            "snippet",
+            "backlinks",
+            "links",
+            "mentions",
+            "origin",
+            "import_type",
+            "importType",
+            "old_anytype_id",
+            "oldAnytypeID",
+            "revision",
+            "Revision",
+            "restrictions",
+            "source_file_path",
+            "sourceFilePath",
+            "internal_flags",
+            "internalFlags",
+            "Internal flags",
+            "featured_properties",
+            "featuredRelations",
+            "Featured properties",
+            "is_archived",
+            "isArchived",
+            "Archived",
+            "order_id",
+            "orderId",
+            "Order id",
+            "is_deleted",
+            "isDeleted",
+            "sync_status",
+            "syncStatus"
+          ]
+        }
+      },
+      "properties": {
+        "Layout align": {
+          "$ref": "#/$defs/blockAlign",
+          "description": "The object's own page alignment, by name. Keys resolve case- and separator-insensitively, so `layout_align` and `layoutAlign` reach this same property."
+        },
+        "layout_align": {
+          "$ref": "#/$defs/blockAlign",
+          "description": "`Layout align` under another spelling the codec resolves; see that member."
+        }
+      },
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": [
+              "string",
+              "number",
+              "boolean",
+              "null"
+            ]
+          },
+          {
+            "type": "array"
+          }
+        ]
+      }
+    },
+    "blockAlign": {
+      "enum": [
+        "left",
+        "center",
+        "right",
+        "justify"
+      ],
+      "description": "Horizontal alignment by name, the one vocabulary the format spells alignment in."
+    },
+    "icon": {
+      "type": "object",
+      "description": "The object's icon: one of three kinds, chosen by `format`. An emoji, a built-in named icon, or a bare palette colour.",
+      "required": [
+        "format"
+      ],
+      "properties": {
+        "format": {
+          "enum": [
+            "emoji",
+            "icon",
+            "color"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "format": {
+                "const": "emoji"
+              }
+            },
+            "required": [
+              "format"
+            ]
+          },
+          "then": {
+            "required": [
+              "format",
+              "emoji"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "format": {},
+              "emoji": {
+                "type": "string",
+                "minLength": 1,
+                "description": "One emoji: \"🌱\"."
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "format": {
+                "const": "icon"
+              }
+            },
+            "required": [
+              "format"
+            ]
+          },
+          "then": {
+            "required": [
+              "format",
+              "name"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "format": {},
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[^/]+$",
+                "description": "A built-in icon name (\"book\", \"repeat\", \"calendar\"). The usual choice for a type's icon. A name the app does not know shows as no icon."
+              },
+              "color": {
+                "$ref": "#/$defs/paletteColor"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "format": {
+                "const": "color"
+              }
+            },
+            "required": [
+              "format"
+            ]
+          },
+          "then": {
+            "required": [
+              "format",
+              "color"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "format": {},
+              "color": {
+                "$ref": "#/$defs/paletteColor"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "cover": {
+      "type": "object",
+      "description": "The object's cover: a flat colour or a gradient, chosen by `format`. The names are the app's own, such as black, ice and blue, or gradients like pinkOrange and bluePink.",
+      "required": [
+        "format"
+      ],
+      "properties": {
+        "format": {
+          "enum": [
+            "color",
+            "gradient"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "format": {
+                "const": "color"
+              }
+            },
+            "required": [
+              "format"
+            ]
+          },
+          "then": {
+            "required": [
+              "format",
+              "color"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "format": {},
+              "color": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[^/]+$"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "format": {
+                "const": "gradient"
+              }
+            },
+            "required": [
+              "format"
+            ]
+          },
+          "then": {
+            "required": [
+              "format",
+              "gradient"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "format": {},
+              "gradient": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[^/]+$"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "paletteColor": {
+      "enum": [
+        "grey",
+        "yellow",
+        "orange",
+        "red",
+        "pink",
+        "purple",
+        "blue",
+        "ice",
+        "teal",
+        "lime"
+      ]
+    },
+    "propertyKey": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[^\u0000-\u001f]+$",
+      "description": "A property spelling, a display name written exactly: a built-in property's name (\"Name\", \"Due date\", \"Done\") or one this bundle declares (\"Streak\")."
+    },
+    "propertyFormat": {
+      "enum": [
+        "text",
+        "number",
+        "select",
+        "multi_select",
+        "date",
+        "checkbox",
+        "url",
+        "email",
+        "phone",
+        "objects",
+        "files"
+      ],
+      "description": "What kind of value the property holds. \"select\" is one choice from a vocabulary, \"multi_select\" several; \"objects\" points at other objects."
+    },
+    "option": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "color": {
+              "$ref": "#/$defs/paletteColor"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "description": "One select option: a bare name (\"Daily\"), or {\"name\", \"color\"} when the colour is part of the design. Declaration order is display order."
+    },
+    "propertyDefinition": {
+      "type": "object",
+      "description": "One property of a type. Identify it by `property`, the spelling, or by `name`, the display name: \"Cooking Time\" declares a property spelled exactly that. Never invent stored ids.",
+      "properties": {
+        "property": {
+          "$ref": "#/$defs/propertyKey"
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name. Read only when the property is created here; a built-in key keeps its own name."
+        },
+        "format": {
+          "$ref": "#/$defs/propertyFormat"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/option"
+          },
+          "description": "select/multi_select only: the vocabulary, in display order."
+        },
+        "object_types": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "objects and files only: the types the property may point at, each as its derived id `type-<internal_key>` (\"type-habit\") or its NFC display name (\"Habit\"). Empty or absent means any object."
+        },
+        "include_time": {
+          "type": "boolean",
+          "description": "date only: whether values carry a time of day."
+        },
+        "section": {
+          "enum": [
+            "featured",
+            "hidden"
+          ],
+          "description": "\"featured\" shows under the title; \"hidden\" hides it; absent = the regular sidebar list."
+        }
+      },
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "property"
+          ]
+        },
+        {
+          "required": [
+            "name"
+          ]
+        }
+      ],
+      "allOf": [
+        {
+          "if": {
+            "not": {
+              "required": [
+                "property"
+              ]
+            }
+          },
+          "then": {
+            "properties": {
+              "name": {
+                "minLength": 1,
+                "pattern": "^[^\u0000-\u001f]+$",
+                "description": "When `name` supplies the property identity, it is NFC-normalized before the 128-character key bound applies. This schema checks the non-empty, control-free part; readers enforce the bound."
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "options"
+            ]
+          },
+          "then": {
+            "required": [
+              "format"
+            ],
+            "properties": {
+              "format": {
+                "enum": [
+                  "select",
+                  "multi_select"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "object_types"
+            ]
+          },
+          "then": {
+            "required": [
+              "format"
+            ],
+            "properties": {
+              "format": {
+                "enum": [
+                  "objects",
+                  "files"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "include_time"
+            ]
+          },
+          "then": {
+            "required": [
+              "format"
+            ],
+            "properties": {
+              "format": {
+                "const": "date"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "richText": {
+      "type": "string",
+      "description": "The block's text. Formatting goes inline, in the string: **bold**, *italic*, ~~strikethrough~~, `code`, [text](https://example.com) for an external link, [text](anytype://object?objectId=<bundle-local id>) for a link to a document in this bundle, <u>underline</u>. Everything else is literal; \\n is a soft line break. Escape a literal *, `, [, ], ~, < or \\ with a backslash."
+    },
+    "literalText": {
+      "type": "string",
+      "description": "Raw content, verbatim: no inline markup is parsed here."
+    },
+    "block": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "indent": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32,
+          "description": "Nesting depth; omit for top level. A block may be at most one level deeper than the block before it, and the first block is at 0."
+        },
+        "type": {
+          "enum": [
+            "paragraph",
+            "heading_1",
+            "heading_2",
+            "heading_3",
+            "quote",
+            "code",
+            "checkbox",
+            "bulleted_list_item",
+            "numbered_list_item",
+            "toggle",
+            "callout",
+            "toggle_heading_1",
+            "toggle_heading_2",
+            "toggle_heading_3",
+            "bookmark",
+            "link",
+            "divider",
+            "row",
+            "column",
+            "table",
+            "embed",
+            "table_of_contents",
+            "dataview"
+          ],
+          "description": "There is no title block; the title is the `name` property. There is no image block, since this format cannot fetch. A `row` contains only `column` blocks, and content nests under a column."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "paragraph",
+                  "heading_1",
+                  "heading_2",
+                  "heading_3",
+                  "quote",
+                  "checkbox",
+                  "bulleted_list_item",
+                  "numbered_list_item",
+                  "toggle",
+                  "callout",
+                  "toggle_heading_1",
+                  "toggle_heading_2",
+                  "toggle_heading_3"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "text": {
+                "$ref": "#/$defs/richText"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "checkbox"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "checked": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "callout"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "icon": {
+                "type": "object",
+                "required": [
+                  "format",
+                  "emoji"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "format": {
+                    "const": "emoji"
+                  },
+                  "emoji": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "code"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "language": {
+                "type": "string",
+                "description": "\"go\", \"python\", \"json\", …"
+              },
+              "text": {
+                "$ref": "#/$defs/literalText"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "embed"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "processor": {
+                "enum": [
+                  "latex",
+                  "mermaid",
+                  "chart",
+                  "youtube",
+                  "vimeo",
+                  "soundcloud",
+                  "google_maps",
+                  "miro",
+                  "figma",
+                  "twitter",
+                  "open_street_map",
+                  "reddit",
+                  "facebook",
+                  "instagram",
+                  "telegram",
+                  "github_gist",
+                  "codepen",
+                  "bilibili",
+                  "excalidraw",
+                  "kroki",
+                  "graphviz",
+                  "sketchfab",
+                  "image",
+                  "drawio",
+                  "spotify"
+                ],
+                "description": "What renders the embed. Defaults to latex."
+              },
+              "text": {
+                "$ref": "#/$defs/literalText",
+                "description": "Source code for a renderer (latex, mermaid, chart, graphviz, kroki, excalidraw, drawio); the URL for everything else."
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "bookmark"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "type",
+              "url"
+            ],
+            "properties": {
+              "url": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The bookmarked web page."
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "link"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "type",
+              "object_id"
+            ],
+            "properties": {
+              "object_id": {
+                "$ref": "#/$defs/documentId",
+                "description": "The bundle-local id of the document this links to."
+              },
+              "card_style": {
+                "enum": [
+                  "text",
+                  "card",
+                  "inline"
+                ],
+                "description": "How the link renders; omit for a plain text row."
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "divider"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "style": {
+                "enum": [
+                  "line",
+                  "dots"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "table"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "type",
+              "columns",
+              "rows"
+            ],
+            "properties": {
+              "columns": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                },
+                "description": "One `{}` per column; the entry only counts, and the app assigns ids and widths. A row may not have more cells than columns. The implicit grid is rows × columns, at most 100,000 pairs."
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/tableRow"
+                },
+                "description": "Rows in display order. The implicit grid is rows × columns and must not exceed 100,000 pairs, including empty cells."
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "dataview"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "object_id": {
+                "$ref": "#/$defs/documentId",
+                "description": "Set only for an inline dataview whose host is neither a Query nor a Collection, pointing at a Query or Collection in the bundle. Omit the member rather than writing an empty string."
+              },
+              "is_collection": {
+                "type": "boolean",
+                "description": "With `object_id` omitted, true selects this document's `collection_items`. With `object_id` present, the target's resolved type chooses the source and this flag does not override it."
+              },
+              "properties": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/dataviewProperty"
+                },
+                "description": "The properties available to the views: every property a view's columns, sorts, filters or group_by name, with its format."
+              },
+              "views": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/view"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "tableRow": {
+      "type": "object",
+      "properties": {
+        "is_header": {
+          "type": "boolean"
+        },
+        "cells": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": "One entry per column, in column order: the cell's text, or null for an empty cell. Trailing empties may be left off."
+        }
+      },
+      "additionalProperties": false
+    },
+    "dataviewProperty": {
+      "type": "object",
+      "description": "One property available to the views, with its format. `property` is the same member name, and the same spelling, the view's columns, sorts, filters and group_by use.",
+      "required": [
+        "property",
+        "format"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "property": {
+          "$ref": "#/$defs/propertyKey"
+        },
+        "format": {
+          "$ref": "#/$defs/propertyFormat"
+        }
+      }
+    },
+    "view": {
+      "type": "object",
+      "description": "One way to look at the objects. No ids: the app assigns them.",
+      "properties": {
+        "type": {
+          "enum": [
+            "table",
+            "list",
+            "gallery",
+            "kanban",
+            "calendar"
+          ],
+          "description": "Omit for table. kanban needs `group_by` on a select property; calendar groups by a date property."
+        },
+        "name": {
+          "type": "string",
+          "description": "The view's tab label: \"By status\"."
+        },
+        "group_by": {
+          "$ref": "#/$defs/propertyKey",
+          "description": "kanban/calendar: the property that makes the columns or places the cards."
+        },
+        "card_size": {
+          "enum": [
+            "small",
+            "medium",
+            "large"
+          ],
+          "description": "gallery card size; omit for small."
+        },
+        "sorts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/sort"
+          }
+        },
+        "filters": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/filterNode"
+          },
+          "description": "Top-level entries combine with `and`; use one group node for `or`."
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/viewColumn"
+          },
+          "description": "Which properties the view shows, in order."
+        }
+      },
+      "additionalProperties": false
+    },
+    "sort": {
+      "type": "object",
+      "required": [
+        "property"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "property": {
+          "$ref": "#/$defs/propertyKey"
+        },
+        "direction": {
+          "enum": [
+            "asc",
+            "desc"
+          ],
+          "description": "Omit for asc."
+        },
+        "empty_placement": {
+          "enum": [
+            "start",
+            "end"
+          ],
+          "description": "Where objects with no value go."
+        }
+      }
+    },
+    "filterNode": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "operator",
+            "filters"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "operator": {
+              "enum": [
+                "and",
+                "or"
+              ]
+            },
+            "filters": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/filterNode"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "property"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "property": {
+              "$ref": "#/$defs/propertyKey"
+            },
+            "condition": {
+              "enum": [
+                "equal",
+                "not_equal",
+                "greater",
+                "less",
+                "greater_or_equal",
+                "less_or_equal",
+                "contains",
+                "not_contains",
+                "in",
+                "not_in",
+                "all_in",
+                "empty",
+                "not_empty"
+              ]
+            },
+            "value": {
+              "description": "What to compare against. For select/multi_select: an array of option names. Omit on empty/not_empty."
+            },
+            "date_preset": {
+              "enum": [
+                "yesterday",
+                "today",
+                "tomorrow",
+                "last_week",
+                "current_week",
+                "next_week",
+                "last_month",
+                "current_month",
+                "next_month",
+                "last_year",
+                "current_year",
+                "next_year"
+              ],
+              "description": "Date properties, with equal/in/less/greater/less_or_equal/greater_or_equal: a rolling range instead of a fixed `value`. Pair an overdue filter with `not_empty` so undated objects do not match."
+            }
+          }
+        }
+      ]
+    },
+    "viewColumn": {
+      "type": "object",
+      "required": [
+        "property"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "property": {
+          "$ref": "#/$defs/propertyKey"
+        },
+        "hidden": {
+          "type": "boolean"
+        },
+        "aggregation": {
+          "enum": [
+            "count",
+            "count_value",
+            "count_distinct",
+            "count_empty",
+            "count_not_empty",
+            "percent_empty",
+            "percent_not_empty",
+            "sum",
+            "average",
+            "median",
+            "min",
+            "max",
+            "range"
+          ],
+          "description": "A footer over the column's values; omit for none."
+        }
+      }
+    }
+  }
+}

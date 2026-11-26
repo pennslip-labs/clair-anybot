@@ -1,0 +1,61 @@
+{
+  "$schema": "https://schemas.anytype.io/anyblock/2.0/authoring/object.schema.json",
+  "formatVersion": "2.0",
+  "kind": "object_type",
+  "id": "type-zzprobeitem",
+  "internal_key": "zzprobeitem",
+  "properties": {
+    "Name": "ZZ Probe Item"
+  },
+  "type_settings": {
+    "layout": "basic",
+    "plural_name": "ZZ Probe Items",
+    "default_view": "table",
+    "property_definitions": [
+      {
+        "property": "ZZ Probe Stage",
+        "section": "featured"
+      },
+      {
+        "property": "ZZ Probe Score"
+      },
+      {
+        "property": "ZZ Probe Due"
+      },
+      {
+        "property": "ZZ Probe Related"
+      }
+    ]
+  },
+  "blocks": [
+    {
+      "type": "dataview",
+      "properties": [
+        {
+          "property": "Name",
+          "format": "text"
+        },
+        {
+          "property": "ZZ Probe Stage",
+          "format": "select"
+        }
+      ],
+      "views": [
+        {
+          "name": "All",
+          "columns": [
+            {
+              "property": "Name"
+            },
+            {
+              "property": "ZZ Probe Stage"
+            },
+            {
+              "property": "ZZ Probe Score"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
