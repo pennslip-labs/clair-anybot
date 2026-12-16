@@ -1,0 +1,1198 @@
+{
+ "properties": {
+  "Tag": {
+   "format": "multi_select",
+   "hidden": false,
+   "readonly": false
+  },
+  "Camera": {
+   "format": "text",
+   "hidden": false,
+   "readonly": false
+  },
+  "Height": {
+   "format": "number",
+   "hidden": false,
+   "readonly": false
+  },
+  "Creation date": {
+   "format": "date",
+   "hidden": false,
+   "readonly": true
+  },
+  "Date to delete": {
+   "format": "date",
+   "hidden": true,
+   "readonly": true
+  },
+  "Property's target object types": {
+   "format": "objects",
+   "hidden": true,
+   "readonly": true
+  },
+  "Property key": {
+   "format": "text",
+   "hidden": true,
+   "readonly": true
+  },
+  "Property option color": {
+   "format": "text",
+   "hidden": true,
+   "readonly": true
+  },
+  "Latest acl head id": {
+   "format": "text",
+   "hidden": true,
+   "readonly": true
+  },
+  "Done": {
+   "format": "checkbox",
+   "hidden": false,
+   "readonly": false
+  },
+  "Media Artist URL": {
+   "format": "url",
+   "hidden": true,
+   "readonly": true
+  },
+  "Bundled Template": {
+   "format": "checkbox",
+   "hidden": true,
+   "readonly": true
+  },
+  "Object restrictions": {
+   "format": "number",
+   "hidden": true,
+   "readonly": true
+  },
+  "Readers limit": {
+   "format": "number",
+   "hidden": true,
+   "readonly": true
+  },
+  "Writers limit": {
+   "format": "number",
+   "hidden": true,
+   "readonly": true
+  },
+  "Shared spaces limit": {
+   "format": "number",
+   "hidden": true,
+   "readonly": true
+  },
+  "Highlighted": {
+   "format": "checkbox",
+   "hidden": true,
+   "readonly": false
+  },
+  "Tasks": {
+   "format": "objects",
+   "hidden": false,
+   "readonly": false
+  },
+  "Snippet": {
+   "format": "text",
+   "hidden": true,
+   "readonly": true
+  },
+  "Format": {
+   "format": "number",
+   "hidden": true,
+   "readonly": true
+  },
+  "Property value is readonly": {
+   "format": "checkbox",
+   "hidden": true,
+   "readonly": true
+  },
+  "Image": {
+   "format": "files",
+   "hidden": true,
+   "readonly": false
+  },
+  "Ingredients": {
+   "format": "text",
+   "hidden": false,
+   "readonly": false
+  },
+  "Genre": {
+   "format": "multi_select",
+   "hidden": false,
+   "readonly": false
+  },
+  "Released year": {
+   "format": "number",
+   "hidden": false,
+   "readonly": false
+  },
+  "Cover scale": {
+   "format": "number",
+   "hidden": true,
+   "readonly": false
+  },
+  "Default value": {
+   "format": "text",
+   "hidden": true,
+   "readonly": false
+  },
+  "Linked Projects": {
+   "format": "objects",
+   "hidden": false,
+   "readonly": false
+  },
+  "Album": {
+   "format": "text",
+   "hidden": false,
+   "readonly": false
+  },
+  "Layout align": {
+   "format": "number",
+   "hidden": true,
+   "readonly": false
+  },
+  "Status": {
+   "format": "select",
+   "hidden": false,
+   "readonly": false
+  },
+  "Hidden": {
+   "format": "checkbox",
+   "hidden": true,
+   "readonly": false
+  },
+  "Discovery hidden": {
+   "format": "checkbox",
+   "hidden": true,
+   "readonly": true
+  },
+  "Media Artist Name": {
+   "format": "text",
+   "hidden": true,
+   "readonly": true
+  },
+  "Email": {
+   "format": "email",
+   "hidden": false,
+   "readonly": false
+  },
+  "Company": {
+   "format": "objects",
+   "hidden": false,
+   "readonly": false
+  },
+  "Camera aperture": {
+   "format": "text",
+   "hidden": false,
+   "readonly": false
+  },
+  "Last modified date": {
+   "format": "date",
+   "hidden": false,
+   "readonly": true
+  },
+  "Recommended properties": {
+   "format": "objects",
+   "hidden": true,
+   "readonly": false
+  },
+  "Created by": {
+   "format": "objects",
+   "hidden": false,
+   "readonly": true
+  },
+  "Recommended layout": {
+   "format": "number",
+   "hidden": true,
+   "readonly": false
+  },
+  "Last opened date": {
+   "format": "date",
+   "hidden": false,
+   "readonly": true
+  },
+  "Author": {
+   "format": "objects",
+   "hidden": false,
+   "readonly": false
+  },
+  "Artist": {
+   "format": "text",
+   "hidden": false,
+   "readonly": false
+  },
+  "Due date": {
+   "format": "date",
+   "hidden": false,
+   "readonly": false
+  },
+  "Emoji": {
+   "format": "emoji",
+   "hidden": true,
+   "readonly": false
+  },
+  "Cover type": {
+   "format": "number",
+   "hidden": true,
+   "readonly": false
+  },
+  "Cover y offset": {
+   "format": "number",
+   "hidden": true,
+   "readonly": false
+  },
+  "Time": {
+   "format": "number",
+   "hidden": false,
+   "readonly": false
+  },
+  "Size": {
+   "format": "number",
+   "hidden": false,
+   "readonly": false
+  },
+  "Collection of": {
+   "format": "objects",
+   "hidden": false,
+   "readonly": false
+  },
+  "Readonly": {
+   "format": "checkbox",
+   "hidden": true,
+   "readonly": true
+  },
+  "Added date": {
+   "format": "date",
+   "hidden": false,
+   "readonly": true
+  },
+  "Assignee": {
+   "format": "objects",
+   "hidden": false,
+   "readonly": false
+  },
+  "Camera exposure": {
+   "format": "text",
+   "hidden": false,
+   "readonly": false
+  },
+  "Template's Type": {
+   "format": "objects",
+   "hidden": true,
+   "readonly": false
+  },
+  "Favorited": {
+   "format": "checkbox",
+   "hidden": true,
+   "readonly": false
+  },
+  "Space ID": {
+   "format": "objects",
+   "hidden": true,
+   "readonly": true
+  },
+  "Audio genre": {
+   "format": "text",
+   "hidden": false,
+   "readonly": false
+  },
+  "Name": {
+   "format": "text",
+   "hidden": true,
+   "readonly": false
+  },
+  "Mood": {
+   "format": "multi_select",
+   "hidden": false,
+   "readonly": false
+  },
+  "Lyrics": {
+   "format": "text",
+   "hidden": false,
+   "readonly": false
+  },
+  "Focal ratio": {
+   "format": "number",
+   "hidden": false,
+   "readonly": false
+  },
+  "Priority": {
+   "format": "number",
+   "hidden": false,
+   "readonly": false
+  },
+  "Mime type": {
+   "format": "text",
+   "hidden": true,
+   "readonly": false
+  },
+  "Object type": {
+   "format": "objects",
+   "hidden": false,
+   "readonly": true
+  },
+  "Layout": {
+   "format": "number",
+   "hidden": true,
+   "readonly": false
+  },
+  "Track #": {
+   "format": "number",
+   "hidden": false,
+   "readonly": false
+  },
+  "Internal flags": {
+   "format": "number",
+   "hidden": true,
+   "readonly": true
+  },
+  "Cover x offset": {
+   "format": "number",
+   "hidden": true,
+   "readonly": false
+  },
+  "Description": {
+   "format": "text",
+   "hidden": false,
+   "readonly": false
+  },
+  "Picture": {
+   "format": "files",
+   "hidden": true,
+   "readonly": false
+  },
+  "Anytype ID": {
+   "format": "objects",
+   "hidden": true,
+   "readonly": false
+  },
+  "URL": {
+   "format": "url",
+   "hidden": false,
+   "readonly": false
+  },
+  "ISO": {
+   "format": "number",
+   "hidden": false,
+   "readonly": false
+  },
+  "Is deleted": {
+   "format": "checkbox",
+   "hidden": true,
+   "readonly": true
+  },
+  "Links": {
+   "format": "objects",
+   "hidden": false,
+   "readonly": true
+  },
+  "Cover image or color": {
+   "format": "text",
+   "hidden": true,
+   "readonly": false
+  },
+  "Last modified by": {
+   "format": "objects",
+   "hidden": false,
+   "readonly": true
+  },
+  "Max values": {
+   "format": "number",
+   "hidden": true,
+   "readonly": false
+  },
+  "Width": {
+   "format": "number",
+   "hidden": false,
+   "readonly": false
+  },
+  "Progress": {
+   "format": "number",
+   "hidden": false,
+   "readonly": false
+  },
+  "Set of": {
+   "format": "objects",
+   "hidden": true,
+   "readonly": true
+  },
+  "Archived": {
+   "format": "checkbox",
+   "hidden": true,
+   "readonly": false
+  },
+  "File extension": {
+   "format": "text",
+   "hidden": false,
+   "readonly": true
+  },
+  "Featured properties": {
+   "format": "objects",
+   "hidden": true,
+   "readonly": false
+  },
+  "Phone": {
+   "format": "phone",
+   "hidden": false,
+   "readonly": false
+  },
+  "Smartblock types": {
+   "format": "number",
+   "hidden": true,
+   "readonly": true
+  },
+  "Source": {
+   "format": "url",
+   "hidden": false,
+   "readonly": false
+  },
+  "Source object": {
+   "format": "objects",
+   "hidden": false,
+   "readonly": true
+  },
+  "Old Anytype ID": {
+   "format": "text",
+   "hidden": true,
+   "readonly": true
+  },
+  "Space Dashboard ID": {
+   "format": "objects",
+   "hidden": true,
+   "readonly": false
+  },
+  "Icon option": {
+   "format": "number",
+   "hidden": true,
+   "readonly": false
+  },
+  "Space accessibility": {
+   "format": "number",
+   "hidden": true,
+   "readonly": false
+  },
+  "Space access type": {
+   "format": "number",
+   "hidden": true,
+   "readonly": false
+  },
+  "Space UX type": {
+   "format": "number",
+   "hidden": true,
+   "readonly": false
+  },
+  "Source file path": {
+   "format": "text",
+   "hidden": true,
+   "readonly": false
+  },
+  "File sync status": {
+   "format": "number",
+   "hidden": true,
+   "readonly": true
+  },
+  "File backup status": {
+   "format": "number",
+   "hidden": true,
+   "readonly": true
+  },
+  "File indexing status": {
+   "format": "number",
+   "hidden": true,
+   "readonly": true
+  },
+  "Last change ID of the object": {
+   "format": "text",
+   "hidden": true,
+   "readonly": true
+  },
+  "Starred": {
+   "format": "checkbox",
+   "hidden": false,
+   "readonly": false
+  },
+  "Default Template ID": {
+   "format": "objects",
+   "hidden": true,
+   "readonly": false
+  },
+  "Unique object key": {
+   "format": "text",
+   "hidden": true,
+   "readonly": true
+  },
+  "Backlinks": {
+   "format": "objects",
+   "hidden": false,
+   "readonly": true
+  },
+  "Is uninstalled": {
+   "format": "checkbox",
+   "hidden": true,
+   "readonly": true
+  },
+  "Origin": {
+   "format": "number",
+   "hidden": false,
+   "readonly": true
+  },
+  "Space local status": {
+   "format": "number",
+   "hidden": true,
+   "readonly": true
+  },
+  "Space remote status": {
+   "format": "number",
+   "hidden": true,
+   "readonly": true
+  },
+  "Space shareable status": {
+   "format": "number",
+   "hidden": true,
+   "readonly": true
+  },
+  "Is Acl Shared": {
+   "format": "checkbox",
+   "hidden": true,
+   "readonly": true
+  },
+  "Space account status": {
+   "format": "number",
+   "hidden": true,
+   "readonly": true
+  },
+  "CID of invite file for current space": {
+   "format": "text",
+   "hidden": true,
+   "readonly": true
+  },
+  "Encoded encryption key of invite file for current space": {
+   "format": "text",
+   "hidden": true,
+   "readonly": true
+  },
+  "Invite type of space": {
+   "format": "number",
+   "hidden": true,
+   "readonly": true
+  },
+  "Guest user invite file CID": {
+   "format": "text",
+   "hidden": true,
+   "readonly": true
+  },
+  "Guest user invite file key": {
+   "format": "text",
+   "hidden": true,
+   "readonly": true
+  },
+  "Space guest key": {
+   "format": "text",
+   "hidden": true,
+   "readonly": false
+  },
+  "Participant permissions": {
+   "format": "number",
+   "hidden": true,
+   "readonly": true
+  },
+  "Invite permissions": {
+   "format": "number",
+   "hidden": true,
+   "readonly": true
+  },
+  "Invite is held by the space owner": {
+   "format": "checkbox",
+   "hidden": true,
+   "readonly": true
+  },
+  "Identity": {
+   "format": "text",
+   "hidden": true,
+   "readonly": true
+  },
+  "Participant status": {
+   "format": "number",
+   "hidden": true,
+   "readonly": true
+  },
+  "My participant status": {
+   "format": "number",
+   "hidden": true,
+   "readonly": true
+  },
+  "Profile link": {
+   "format": "objects",
+   "hidden": true,
+   "readonly": true
+  },
+  "Anytype Identity": {
+   "format": "text",
+   "hidden": true,
+   "readonly": true
+  },
+  "Target space id": {
+   "format": "text",
+   "hidden": true,
+   "readonly": true
+  },
+  "Underlying file id": {
+   "format": "text",
+   "hidden": true,
+   "readonly": true
+  },
+  "Last used date": {
+   "format": "date",
+   "hidden": true,
+   "readonly": true
+  },
+  "Revision": {
+   "format": "number",
+   "hidden": true,
+   "readonly": true
+  },
+  "Image kind": {
+   "format": "number",
+   "hidden": true,
+   "readonly": false
+  },
+  "Created in context": {
+   "format": "objects",
+   "hidden": false,
+   "readonly": true
+  },
+  "Created in context inner locator": {
+   "format": "text",
+   "hidden": true,
+   "readonly": true
+  },
+  "Created in context ignored": {
+   "format": "checkbox",
+   "hidden": true,
+   "readonly": false
+  },
+  "Import Type": {
+   "format": "number",
+   "hidden": false,
+   "readonly": true
+  },
+  "Global name": {
+   "format": "text",
+   "hidden": true,
+   "readonly": true
+  },
+  "Sync status": {
+   "format": "number",
+   "hidden": true,
+   "readonly": true
+  },
+  "Sync date": {
+   "format": "date",
+   "hidden": true,
+   "readonly": true
+  },
+  "Sync error": {
+   "format": "number",
+   "hidden": true,
+   "readonly": true
+  },
+  "Has a chat": {
+   "format": "checkbox",
+   "hidden": true,
+   "readonly": true
+  },
+  "Chat id": {
+   "format": "objects",
+   "hidden": true,
+   "readonly": true
+  },
+  "Discussion id": {
+   "format": "objects",
+   "hidden": true,
+   "readonly": true
+  },
+  "Mentions": {
+   "format": "objects",
+   "hidden": true,
+   "readonly": true
+  },
+  "Timestamp": {
+   "format": "date",
+   "hidden": true,
+   "readonly": true
+  },
+  "Layout width": {
+   "format": "number",
+   "hidden": true,
+   "readonly": false
+  },
+  "Resolved layout": {
+   "format": "number",
+   "hidden": true,
+   "readonly": true
+  },
+  "Space order": {
+   "format": "text",
+   "hidden": true,
+   "readonly": true
+  },
+  "Order id": {
+   "format": "text",
+   "hidden": true,
+   "readonly": true
+  },
+  "oneToOneIdentity": {
+   "format": "text",
+   "hidden": true,
+   "readonly": false
+  },
+  "OneToOne Inbox sent status": {
+   "format": "number",
+   "hidden": true,
+   "readonly": false
+  },
+  "oneToOneRequestMetadataKey": {
+   "format": "text",
+   "hidden": true,
+   "readonly": false
+  },
+  "Icon name": {
+   "format": "text",
+   "hidden": true,
+   "readonly": false
+  },
+  "Recommended featured properties": {
+   "format": "objects",
+   "hidden": true,
+   "readonly": false
+  },
+  "Recommended hidden properties": {
+   "format": "objects",
+   "hidden": true,
+   "readonly": false
+  },
+  "Recommended file properties": {
+   "format": "objects",
+   "hidden": true,
+   "readonly": false
+  },
+  "Default view type": {
+   "format": "number",
+   "hidden": true,
+   "readonly": false
+  },
+  "Default type id": {
+   "format": "objects",
+   "hidden": true,
+   "readonly": false
+  },
+  "Plural name": {
+   "format": "text",
+   "hidden": true,
+   "readonly": false
+  },
+  "Header properties layout": {
+   "format": "number",
+   "hidden": true,
+   "readonly": false
+  },
+  "API Object Key": {
+   "format": "text",
+   "hidden": true,
+   "readonly": false
+  },
+  "IncludeTime": {
+   "format": "checkbox",
+   "hidden": true,
+   "readonly": true
+  },
+  "Push notification mode": {
+   "format": "number",
+   "hidden": true,
+   "readonly": false
+  },
+  "Push force all ids": {
+   "format": "text",
+   "hidden": true,
+   "readonly": false
+  },
+  "Push force muted ids": {
+   "format": "text",
+   "hidden": true,
+   "readonly": false
+  },
+  "Push force mentions ids": {
+   "format": "text",
+   "hidden": true,
+   "readonly": false
+  },
+  "Push notifications space key": {
+   "format": "text",
+   "hidden": true,
+   "readonly": true
+  },
+  "Push notifications encryption key": {
+   "format": "text",
+   "hidden": true,
+   "readonly": true
+  },
+  "Space join date": {
+   "format": "date",
+   "hidden": false,
+   "readonly": true
+  },
+  "Widget layout": {
+   "format": "number",
+   "hidden": true,
+   "readonly": false
+  },
+  "Widget limit": {
+   "format": "number",
+   "hidden": true,
+   "readonly": false
+  },
+  "Widget view ID": {
+   "format": "text",
+   "hidden": true,
+   "readonly": false
+  },
+  "Is main chat": {
+   "format": "checkbox",
+   "hidden": true,
+   "readonly": true
+  },
+  "Last message date": {
+   "format": "date",
+   "hidden": false,
+   "readonly": true
+  },
+  "Notification subscribers": {
+   "format": "objects",
+   "hidden": false,
+   "readonly": true
+  },
+  "Unread messages": {
+   "format": "number",
+   "hidden": true,
+   "readonly": true
+  },
+  "Unread mentions": {
+   "format": "number",
+   "hidden": true,
+   "readonly": true
+  },
+  "Is file available offline": {
+   "format": "checkbox",
+   "hidden": true,
+   "readonly": true
+  },
+  "Analytics chat id": {
+   "format": "text",
+   "hidden": true,
+   "readonly": true
+  },
+  "Analytics space id": {
+   "format": "text",
+   "hidden": true,
+   "readonly": true
+  },
+  "Score": {
+   "format": "number",
+   "hidden": true,
+   "readonly": true
+  },
+  "Final Score": {
+   "format": "number",
+   "hidden": true,
+   "readonly": true
+  },
+  "Object Context Migration Version": {
+   "format": "number",
+   "hidden": true,
+   "readonly": true
+  },
+  "Template name prefill type": {
+   "format": "number",
+   "hidden": true,
+   "readonly": false
+  },
+  "Space type": {
+   "format": "number",
+   "hidden": true,
+   "readonly": true
+  },
+  "Home page": {
+   "format": "text",
+   "hidden": true,
+   "readonly": false
+  },
+  "Template Placeholders": {
+   "format": "map",
+   "hidden": true,
+   "readonly": false
+  }
+ },
+ "types": {
+  "Recipe": {
+   "layout": "basic",
+   "hidden": false,
+   "properties": [
+    "Tag",
+    "Ingredients",
+    "Time"
+   ]
+  },
+  "Note": {
+   "layout": "note",
+   "hidden": false,
+   "properties": [
+    "Tag"
+   ]
+  },
+  "Contact": {
+   "layout": "profile",
+   "hidden": false,
+   "properties": [
+    "Tag",
+    "Company",
+    "Email",
+    "Phone"
+   ]
+  },
+  "Bookmark": {
+   "layout": "bookmark",
+   "hidden": false,
+   "properties": [
+    "Tag",
+    "Picture",
+    "Source"
+   ]
+  },
+  "Date": {
+   "layout": "date",
+   "hidden": true,
+   "properties": [
+    "Tag"
+   ]
+  },
+  "Task": {
+   "layout": "todo",
+   "hidden": false,
+   "properties": [
+    "Tag",
+    "Assignee",
+    "Done",
+    "Due date",
+    "Linked Projects",
+    "Status"
+   ]
+  },
+  "Property": {
+   "layout": "relation",
+   "hidden": true,
+   "properties": [
+    "Format",
+    "Max values",
+    "Default value",
+    "Property's target object types"
+   ]
+  },
+  "Book": {
+   "layout": "basic",
+   "hidden": false,
+   "properties": [
+    "Tag",
+    "Author",
+    "Starred",
+    "Status",
+    "URL"
+   ]
+  },
+  "Video": {
+   "layout": "file",
+   "hidden": false,
+   "properties": [
+    "Added date",
+    "Origin",
+    "File extension",
+    "Size",
+    "Height",
+    "Width",
+    "Mime type",
+    "Camera",
+    "ISO",
+    "Camera aperture",
+    "Camera exposure"
+   ]
+  },
+  "Dashboard": {
+   "layout": "dashboard",
+   "hidden": true,
+   "properties": []
+  },
+  "Movie": {
+   "layout": "basic",
+   "hidden": false,
+   "properties": [
+    "Tag",
+    "Genre",
+    "Status"
+   ]
+  },
+  "Type": {
+   "layout": "objectType",
+   "hidden": true,
+   "properties": [
+    "Recommended properties",
+    "Recommended layout"
+   ]
+  },
+  "Property option": {
+   "layout": "relationOption",
+   "hidden": true,
+   "properties": []
+  },
+  "Space settings": {
+   "layout": "space",
+   "hidden": true,
+   "properties": [
+    "Tag"
+   ]
+  },
+  "Space": {
+   "layout": "spaceView",
+   "hidden": true,
+   "properties": [
+    "Tag"
+   ]
+  },
+  "Space member": {
+   "layout": "participant",
+   "hidden": false,
+   "properties": [
+    "Tag"
+   ]
+  },
+  "Template": {
+   "layout": "basic",
+   "hidden": false,
+   "properties": [
+    "Template's Type",
+    "Bundled Template"
+   ]
+  },
+  "Query": {
+   "layout": "set",
+   "hidden": false,
+   "properties": [
+    "Tag",
+    "Set of"
+   ]
+  },
+  "Collection": {
+   "layout": "collection",
+   "hidden": false,
+   "properties": [
+    "Tag"
+   ]
+  },
+  "Diary Entry": {
+   "layout": "basic",
+   "hidden": false,
+   "properties": [
+    "Tag",
+    "Mood"
+   ]
+  },
+  "Page": {
+   "layout": "basic",
+   "hidden": false,
+   "properties": [
+    "Tag"
+   ]
+  },
+  "Image": {
+   "layout": "image",
+   "hidden": false,
+   "properties": [
+    "Added date",
+    "Origin",
+    "File extension",
+    "Size",
+    "Height",
+    "Width",
+    "Mime type",
+    "Camera",
+    "ISO",
+    "Camera aperture",
+    "Camera exposure",
+    "Focal ratio"
+   ]
+  },
+  "Human": {
+   "layout": "profile",
+   "hidden": true,
+   "properties": [
+    "Tag"
+   ]
+  },
+  "Audio": {
+   "layout": "file",
+   "hidden": false,
+   "properties": [
+    "Added date",
+    "Origin",
+    "File extension",
+    "Size",
+    "Mime type",
+    "Artist",
+    "Album",
+    "Audio genre",
+    "Released year",
+    "Track #",
+    "Lyrics"
+   ]
+  },
+  "Goal": {
+   "layout": "todo",
+   "hidden": false,
+   "properties": [
+    "Tag",
+    "Due date",
+    "Progress",
+    "Status"
+   ]
+  },
+  "File": {
+   "layout": "file",
+   "hidden": false,
+   "properties": [
+    "Added date",
+    "Origin",
+    "File extension",
+    "Size",
+    "Mime type"
+   ]
+  },
+  "Project": {
+   "layout": "basic",
+   "hidden": false,
+   "properties": [
+    "Tag"
+   ]
+  },
+  "Chat": {
+   "layout": "chatDerived",
+   "hidden": false,
+   "properties": [
+    "Tag"
+   ]
+  },
+  "Discussion": {
+   "layout": "discussion",
+   "hidden": true,
+   "properties": [
+    "Tag"
+   ]
+  }
+ }
+}

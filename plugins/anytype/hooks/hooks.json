@@ -1,0 +1,16 @@
+{
+  "description": "Pass the Anytype plugin settings to the Bash tool for the direct-apply and probe scripts",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/scripts/export_env.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

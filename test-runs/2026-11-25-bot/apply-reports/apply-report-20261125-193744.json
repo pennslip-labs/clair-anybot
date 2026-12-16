@@ -1,0 +1,247 @@
+{
+ "space": "bafyreibyk4m3mq5y5qavgstddyqkc7lf4gkuflvujah7r5jfwccvlr5sfu.17lnep2udt5yl",
+ "started": "2026-11-25T19:37:41",
+ "rows": [
+  {
+   "step": "property",
+   "item": "ZZ Probe Score",
+   "result": "created",
+   "note": "key zz_probe_score"
+  },
+  {
+   "step": "property",
+   "item": "ZZ Probe Stage",
+   "result": "created",
+   "note": "key zz_probe_stage"
+  },
+  {
+   "step": "option",
+   "item": "ZZ Probe Stage: Draft",
+   "result": "created",
+   "note": ""
+  },
+  {
+   "step": "option",
+   "item": "ZZ Probe Stage: Done",
+   "result": "created",
+   "note": ""
+  },
+  {
+   "step": "property",
+   "item": "ZZ Probe Related",
+   "result": "created",
+   "note": "key zz_probe_related"
+  },
+  {
+   "step": "property",
+   "item": "ZZ Probe Due",
+   "result": "created",
+   "note": "key zz_probe_due"
+  },
+  {
+   "step": "gate",
+   "item": "properties verified in the space",
+   "result": "ok",
+   "note": ""
+  },
+  {
+   "step": "type",
+   "item": "ZZ Probe Item",
+   "result": "created",
+   "note": "key zzprobeitem; variant: key+properties+icon"
+  },
+  {
+   "step": "gate",
+   "item": "types verified in the space",
+   "result": "ok",
+   "note": ""
+  },
+  {
+   "step": "object",
+   "item": "ZZ Probe Item A",
+   "result": "created",
+   "note": "variant: typed values, option ids"
+  },
+  {
+   "step": "object",
+   "item": "ZZ Probe Item B",
+   "result": "created",
+   "note": "variant: typed values, option ids"
+  },
+  {
+   "step": "object",
+   "item": "ZZ Probe Collection",
+   "result": "FAILED",
+   "note": "failed to create block"
+  },
+  {
+   "step": "object",
+   "item": "ZZ Probe Query",
+   "result": "FAILED",
+   "note": "failed to create block"
+  },
+  {
+   "step": "relation",
+   "item": "ZZ Probe Item B: ['ZZ Probe Related']",
+   "result": "set",
+   "note": ""
+  },
+  {
+   "step": "verify",
+   "item": "ZZ Probe Item A",
+   "result": "ok",
+   "note": ""
+  },
+  {
+   "step": "verify",
+   "item": "ZZ Probe Item B",
+   "result": "ok",
+   "note": ""
+  }
+ ],
+ "gaps": [
+  "type 'ZZ Probe Item': dataview views are not applied: no documented API route to write views was found (1 dataview block(s) skipped; see ledger D7/D9)",
+  "query 'ZZ Probe Query': the object is created, but its source (types ['ZZ Probe Item']) is not set: no documented API route (run query-probe to test, ledger D7)"
+ ],
+ "winning_shapes": {
+  "create property": "name+format",
+  "create option": "name+color",
+  "create type": "key+properties+icon",
+  "create object (with values)": "typed values, option ids",
+  "set relations": "typed values"
+ },
+ "calls": [
+  {
+   "kind": "create property",
+   "path": "/v1/spaces/bafyreibyk4m3mq5y5qavgstddyqkc7lf4gkuflvujah7r5jfwccvlr5sfu.17lnep2udt5yl/properties",
+   "tries": [
+    {
+     "variant": "name+format",
+     "http": 201
+    }
+   ]
+  },
+  {
+   "kind": "create property",
+   "path": "/v1/spaces/bafyreibyk4m3mq5y5qavgstddyqkc7lf4gkuflvujah7r5jfwccvlr5sfu.17lnep2udt5yl/properties",
+   "tries": [
+    {
+     "variant": "name+format",
+     "http": 201
+    }
+   ]
+  },
+  {
+   "kind": "create option",
+   "path": "/v1/spaces/bafyreibyk4m3mq5y5qavgstddyqkc7lf4gkuflvujah7r5jfwccvlr5sfu.17lnep2udt5yl/properties/bafyreidgc5bvjs76zp7ksafehdrx2xrbl5zr2ejkdxcwksq7ahn2a5b67m/tags",
+   "tries": [
+    {
+     "variant": "name+color",
+     "http": 201
+    }
+   ]
+  },
+  {
+   "kind": "create option",
+   "path": "/v1/spaces/bafyreibyk4m3mq5y5qavgstddyqkc7lf4gkuflvujah7r5jfwccvlr5sfu.17lnep2udt5yl/properties/bafyreidgc5bvjs76zp7ksafehdrx2xrbl5zr2ejkdxcwksq7ahn2a5b67m/tags",
+   "tries": [
+    {
+     "variant": "name+color",
+     "http": 201
+    }
+   ]
+  },
+  {
+   "kind": "create property",
+   "path": "/v1/spaces/bafyreibyk4m3mq5y5qavgstddyqkc7lf4gkuflvujah7r5jfwccvlr5sfu.17lnep2udt5yl/properties",
+   "tries": [
+    {
+     "variant": "name+format",
+     "http": 201
+    }
+   ]
+  },
+  {
+   "kind": "create property",
+   "path": "/v1/spaces/bafyreibyk4m3mq5y5qavgstddyqkc7lf4gkuflvujah7r5jfwccvlr5sfu.17lnep2udt5yl/properties",
+   "tries": [
+    {
+     "variant": "name+format",
+     "http": 201
+    }
+   ]
+  },
+  {
+   "kind": "create type",
+   "path": "/v1/spaces/bafyreibyk4m3mq5y5qavgstddyqkc7lf4gkuflvujah7r5jfwccvlr5sfu.17lnep2udt5yl/types",
+   "tries": [
+    {
+     "variant": "key+properties+icon",
+     "http": 201
+    }
+   ]
+  },
+  {
+   "kind": "create object (with values)",
+   "path": "/v1/spaces/bafyreibyk4m3mq5y5qavgstddyqkc7lf4gkuflvujah7r5jfwccvlr5sfu.17lnep2udt5yl/objects",
+   "tries": [
+    {
+     "variant": "typed values, option ids",
+     "http": 201
+    }
+   ]
+  },
+  {
+   "kind": "create object (with values)",
+   "path": "/v1/spaces/bafyreibyk4m3mq5y5qavgstddyqkc7lf4gkuflvujah7r5jfwccvlr5sfu.17lnep2udt5yl/objects",
+   "tries": [
+    {
+     "variant": "typed values, option ids",
+     "http": 201
+    }
+   ]
+  },
+  {
+   "kind": "create object (plain)",
+   "path": "/v1/spaces/bafyreibyk4m3mq5y5qavgstddyqkc7lf4gkuflvujah7r5jfwccvlr5sfu.17lnep2udt5yl/objects",
+   "tries": [
+    {
+     "variant": "plain",
+     "http": 500,
+     "error": "failed to create block",
+     "request": {
+      "type_key": "collection",
+      "name": "ZZ Probe Collection",
+      "body": "Collection of probe items."
+     }
+    }
+   ]
+  },
+  {
+   "kind": "create object (plain)",
+   "path": "/v1/spaces/bafyreibyk4m3mq5y5qavgstddyqkc7lf4gkuflvujah7r5jfwccvlr5sfu.17lnep2udt5yl/objects",
+   "tries": [
+    {
+     "variant": "plain",
+     "http": 500,
+     "error": "failed to create block",
+     "request": {
+      "type_key": "set",
+      "name": "ZZ Probe Query",
+      "body": "Query over the probe type. Safe to delete."
+     }
+    }
+   ]
+  },
+  {
+   "kind": "set relations",
+   "path": "/v1/spaces/bafyreibyk4m3mq5y5qavgstddyqkc7lf4gkuflvujah7r5jfwccvlr5sfu.17lnep2udt5yl/objects/bafyreihuysazpzflpcadllen5u7hap7k4wh4hkuik5afnttzsxbmdgsm2y",
+   "tries": [
+    {
+     "variant": "typed values",
+     "http": 200
+    }
+   ]
+  }
+ ]
+}

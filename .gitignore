@@ -1,0 +1,10 @@
+# Python
+__pycache__/
+*.pyc
+# Run state and output written by the plugin's scripts
+*.apply-state.json
+anytype-apply-runs/
+anytype-probe-runs/
+# Local secrets, never commit
+.env
+*.key

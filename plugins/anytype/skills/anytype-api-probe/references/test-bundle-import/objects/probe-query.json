@@ -1,0 +1,20 @@
+{
+  "$schema": "https://schemas.anytype.io/anyblock/2.0/authoring/object.schema.json",
+  "formatVersion": "2.0",
+  "id": "zz-query",
+  "type": "Query",
+  "properties": {
+    "Name": "ZZ Probe Query"
+  },
+  "query_source": {
+    "types": [
+      "ZZ Probe Item"
+    ]
+  },
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "Query over the probe type. Safe to delete."
+    }
+  ]
+}

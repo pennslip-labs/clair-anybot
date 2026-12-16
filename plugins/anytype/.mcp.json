@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "anytype": {
+      "command": "npx",
+      "args": ["-y", "@anyproto/anytype-mcp"],
+      "env": {
+        "ANYTYPE_API_BASE_URL": "${user_config.api_base_url}",
+        "OPENAPI_MCP_HEADERS": "{\"Authorization\":\"Bearer ${user_config.api_key}\", \"Anytype-Version\":\"2025-11-08\"}"
+      }
+    }
+  }
+}

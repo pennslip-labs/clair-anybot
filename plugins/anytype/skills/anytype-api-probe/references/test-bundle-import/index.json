@@ -1,0 +1,6 @@
+{
+  "$schema": "https://schemas.anytype.io/anyblock/2.0/authoring/index.schema.json",
+  "formatVersion": "2.0",
+  "name": "ZZ Probe Import Test",
+  "entrypoint": "type-zzprobeitem"
+}

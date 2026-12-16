@@ -1,0 +1,66 @@
+{
+ "space": "bafyreibyk4m3mq5y5qavgstddyqkc7lf4gkuflvujah7r5jfwccvlr5sfu.17lnep2udt5yl",
+ "started": "2026-11-25T19:37:39",
+ "rows": [
+  {
+   "step": "property",
+   "item": "ZZ Probe Score [number]",
+   "result": "would create",
+   "note": ""
+  },
+  {
+   "step": "property",
+   "item": "ZZ Probe Stage [select]",
+   "result": "would create",
+   "note": ""
+  },
+  {
+   "step": "property",
+   "item": "ZZ Probe Related [objects]",
+   "result": "would create",
+   "note": ""
+  },
+  {
+   "step": "property",
+   "item": "ZZ Probe Due [date]",
+   "result": "would create",
+   "note": ""
+  },
+  {
+   "step": "type",
+   "item": "ZZ Probe Item",
+   "result": "would create",
+   "note": ""
+  },
+  {
+   "step": "object",
+   "item": "ZZ Probe Item A (ZZ Probe Item)",
+   "result": "would create",
+   "note": ""
+  },
+  {
+   "step": "object",
+   "item": "ZZ Probe Item B (ZZ Probe Item)",
+   "result": "would create",
+   "note": ""
+  },
+  {
+   "step": "object",
+   "item": "ZZ Probe Collection (Collection)",
+   "result": "would create",
+   "note": ""
+  },
+  {
+   "step": "object",
+   "item": "ZZ Probe Query (Query)",
+   "result": "would create",
+   "note": ""
+  }
+ ],
+ "gaps": [
+  "type 'ZZ Probe Item': dataview views are not applied: no documented API route to write views was found (1 dataview block(s) skipped; see ledger D7/D9)",
+  "query 'ZZ Probe Query': the object is created, but its source (types ['ZZ Probe Item']) is not set: no documented API route (run query-probe to test, ledger D7)"
+ ],
+ "winning_shapes": {},
+ "calls": []
+}

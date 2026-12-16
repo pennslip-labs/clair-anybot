@@ -1,0 +1,22 @@
+{
+  "$schema": "https://schemas.anytype.io/anyblock/2.0/authoring/object.schema.json",
+  "formatVersion": "2.0",
+  "id": "zz-item-b",
+  "type": "ZZ Probe Item",
+  "properties": {
+    "Name": "ZZ Probe Item B",
+    "ZZ Probe Stage": [
+      "Done"
+    ],
+    "ZZ Probe Score": 2,
+    "ZZ Probe Related": [
+      "zz-item-a"
+    ]
+  },
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "Probe item B links to A. Safe to delete."
+    }
+  ]
+}
