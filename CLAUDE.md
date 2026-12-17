@@ -6,6 +6,7 @@ Development repo for the `anytype` Claude Code plugin (`plugins/anytype`), which
 - `.claude-plugin/marketplace.json`: local marketplace, so the plugin can be installed from this repo as `anytype@clair-anybot`.
 - `notes/`: setup notes and probe findings. Start with `notes/2026-11-25-probe-round.md` for the open bugs and proposed fixes.
 - `notes/2026-12-16-ollama-harness-plan.md`: phased plan for a local Ollama chat harness inside Anytype (next step: Phase 0).
+- `notes/2026-12-17-anytype-058-impact.md`: what Anytype 0.58 and heart's native MCP (`/mcp/{tier}`) change for the plugin and the harness.
 - `notes/memory/`: copies of Claude's auto-memory files from the testing sessions.
 - `test-runs/<date>-<label>/`: snapshots, apply reports and spec captured during probe runs.
 
