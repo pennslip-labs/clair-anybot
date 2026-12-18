@@ -1,0 +1,15 @@
+{
+ "jsonrpc": "2.0",
+ "id": 1,
+ "result": {
+  "capabilities": {
+   "tools": {}
+  },
+  "instructions": "Anytype tools over the local API, one per operation. Edits are op envelopes: patch_object and update_type take ops, a list of {op, \u2026} entries applied in order. Each op's members are listed in the tool's description; get_op_schema with the op name serves their value shapes and a worked example. get_schema serves a full document kind's schema with a worked example (object, type_document, template, document); the shortcut bodies need no lookup. dry_run: true previews any write and reports what it would change. Every error says how to fix the call \u2014 follow it and retry once.",
+  "protocolVersion": "2025-06-18",
+  "serverInfo": {
+   "name": "anytype",
+   "version": "1"
+  }
+ }
+}

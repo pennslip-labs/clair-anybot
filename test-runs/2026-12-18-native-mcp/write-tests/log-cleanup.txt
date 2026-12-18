@@ -1,0 +1,20 @@
+11 objects to delete
+ del ZZ Probe Good -> {"id":"bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq","type":"zz_probe_item","permanent":true}
+ del ZZ Probe Idem -> {"id":"bafyreiaioba6xyb7lck4ef4hypkh6seel5du236jhza2hpdzk3vkd3v3oi","type":"zz_probe_item","permanent":true}
+ del ZZ Probe H1 small ZZ Probe Due -> {"id":"bafyreibmiin2uwlqxkap6nx3aruwsig5j63fdcxzqgl5gzoedsssvr52cm","type":"zz_probe_item","permanent":true}
+ del ZZ Probe H1 small ZZ Probe Link -> {"id":"bafyreibt6pzrttohthhhdx3qawgmjfdef7hsh72hwih6hcgemuox5aglkm","type":"zz_probe_item","permanent":true}
+ del ZZ Probe H1 small ZZ Probe Ref -> {"id":"bafyreids6krqcr35aqkca7vnv3fkoqvzjgb7jthyhvhbwgpdbba3fccchq","type":"zz_probe_item","permanent":true}
+ del ZZ Probe H1 full zz_probe_ref -> {"id":"bafyreiepnw437syxl2ga4cjkosi4eum6qr4znhgybbdm7rdojaxcocqiqy","type":"zz_probe_item","permanent":true}
+ del ZZ Probe H1 full zz_probe_due -> {"id":"bafyreietsggkejj6zxmayn4auenftt3ombkm47idnyelrkjkis5u6l6ufe","type":"zz_probe_item","permanent":true}
+ del ZZ Probe H1 small ZZ Probe Count -> {"id":"bafyreifhjuckvocwo3r6vzbsmeb452gvuxs4bwug4lbskqwhduuwfxessa","type":"zz_probe_item","permanent":true}
+ del ZZ Probe H1 full zz_probe_count -> {"id":"bafyreih5lvfdg4xnrvp4wyg4g5royz5mvayqwvbcfdg37zkfpvprruvcdu","type":"zz_probe_item","permanent":true}
+ del ZZ Probe H1 full zz_probe_link -> {"id":"bafyreihvcpbq7hmd7cf7innbmrlexqhcmf4i37lp466ror463nvtr76dfm","type":"zz_probe_item","permanent":true}
+ del ZZ Probe Chat -> [isError] chats and discussions cannot be deleted permanently through the API
+  object_id: this object is a chat (without permanent, DELETE moves it to the Bin)
+del type -> {"id":"bafyreid4v426wgmxabpbz6eoi3zocewrhoyl2eaew4ji6hwrazcqx666he","key":"zz_probe_item"}
+del prop zz_probe_count -> {"id":"bafyreicdzsic7rzxbvtjlknmy3qbuc3c5qz5yvtpkn5wkrbkxkf2pzqcoe","key":"zz_probe_count"}
+del prop zz_probe_due -> {"id":"bafyreif5ym66jvlo4ase5ijikyv3epxw5udg7dfsm7utrhze4tmizdgazu","key":"zz_probe_due"}
+del prop zz_probe_link -> {"id":"bafyreiadl5abjus3jvev44h2tim5dg2ymyrytzrrwb3eq4uic37aa354jm","key":"zz_probe_link"}
+del prop zz_probe_ref -> {"id":"bafyreifpb76gscyo3icjz34nu5rbz3txlpime6wtla5polgye4ijlza2d4","key":"zz_probe_ref"}
+del prop zz_probe_status -> {"id":"bafyreidskqopbk54lgqi3oufephnob7pjc2e4pknjqkgxrnrsegusdsajm","key":"zz_probe_status"}
+remaining ZZ Probe objects: ['ZZ Probe Chat']

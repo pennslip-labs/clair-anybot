@@ -1,0 +1,31 @@
+
+### list_chats
+{"data":[],"total":0,"offset":0,"limit":25,"has_more":false}
+
+### create_chat
+{"id":"bafyreibq3xldhy2lviswzljuvrlyozvae36zvgow7nuzwqebtb5wv4dp2u","name":"ZZ Probe Chat"}
+
+### status (typing line)
+(200, '{}')
+
+### add_chat_message
+{"id":"bafyreidqfc3avfgb2j4w2mgzsv3qbalbj4osbmay6qvvlrwdic2m36pz6m"}
+
+### add_chat_message DRY
+{"dry_run":true}
+
+### get_chat_messages
+{"messages":[{"id":"bafyreidqfc3avfgb2j4w2mgzsv3qbalbj4osbmay6qvvlrwdic2m36pz6m","state_id":"6b24d68068ff765d4f43c12e","order":"!!%\u003e","author":"CLAIR","author_id":"_participant_bafyreibyk4m3mq5y5qavgstddyqkc7lf4gkuflvujah7r5jfwccvlr5sfu_17lnep2udt5yl_ABN62vaSYjKLKbYU8K2mw1mDaGBtojttnLsbgNo6cxNqyNHZ","at":"2026-12-18T06:45:20Z","text":"ZZ Probe hello **bold** from the bot"}],"state":{"unread_messages":0,"unread_mentions":0,"last_state_id":"6b24d68068ff765d4f43c12e"},"message_count":1,"lifetime_message_count":1,"has_more":false}
+
+### stream events (first 25 lines)
+id: 6b24d68068ff765d4f43c12e
+event: message_added
+data: {"id":"6b24d68068ff765d4f43c12e","type":"message_added","message":{"id":"bafyreidqfc3avfgb2j4w2mgzsv3qbalbj4osbmay6qvvlrwdic2m36pz6m","state_id":"6b24d68068ff765d4f43c12e","order":"!!%\u003e","author":"CLAIR","author_id":"_participant_bafyreibyk4m3mq5y5qavgstddyqkc7lf4gkuflvujah7r5jfwccvlr5sfu_17lnep2udt5yl_ABN62vaSYjKLKbYU8K2mw1mDaGBtojttnLsbgNo6cxNqyNHZ","at":"2026-12-18T06:45:20Z","text":"ZZ Probe hello **bold** from the bot"}}
+
+event: state_updated
+data: {"type":"state_updated","state":{"unread_messages":0,"unread_mentions":0,"last_state_id":"6b24d68068ff765d4f43c12e"}}
+
+stream ended: TimeoutError('timed out')
+
+### resume from Last-Event-ID=6b24d68068ff765d4f43c12e
+(ended: TimeoutError)

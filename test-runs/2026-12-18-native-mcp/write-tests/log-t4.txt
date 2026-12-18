@@ -1,0 +1,58 @@
+
+### idem 1st
+201 {"id":"bafyreiaioba6xyb7lck4ef4hypkh6seel5du236jhza2hpdzk3vkd3v3oi","type":"zz_probe_item","etag":"f6b56553"}
+
+### idem 2nd same key
+201 replay-hdrs={'Idempotency-Replayed': 'true'} {"id":"bafyreiaioba6xyb7lck4ef4hypkh6seel5du236jhza2hpdzk3vkd3v3oi","type":"zz_probe_item","etag":"f6b56553"}
+
+### idem same key different body
+409 {"status":409,"code":"idempotency_conflict","message":"Idempotency-Key was already used with a different request body — use a fresh key per distinct request","issues":[]}
+
+### rate limit 40 writes
+total 0.0s
+0: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+1: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+2: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+3: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+4: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+5: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+6: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+7: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+8: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+9: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+10: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+11: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+12: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+13: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+14: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+15: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+16: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+17: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+18: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+19: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+20: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+21: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+22: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+23: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+24: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+25: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+26: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+27: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+28: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+29: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+30: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+31: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+32: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+33: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+34: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+35: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+36: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+37: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+38: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+39: 0.0s [isError] no working session for object "bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq" — run find first: it numbers the results (1, 2, …) and set
+
+### REST PATCH #0 refused
+400 retry-after=None {"status":400,"code":"validation_failed","message":"unknown field in PATCH body","issues":[{"path":"/properties","message":"unknown key \"properties\" — the PATCH body carries only ops","hint":"properties is carried by the set_properties op inside ops (GET /v2/schemas/ops/set_properties)","see_also":[{"op":"get_op_schema","params":{"op":"set_properties"}}]}]}
+
+### REST PATCH codes
+[400]
