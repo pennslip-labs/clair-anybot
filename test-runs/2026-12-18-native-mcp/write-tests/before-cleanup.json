@@ -1,0 +1,542 @@
+{
+ "taken_at": "2026-12-18T01:40:04",
+ "base": "http://127.0.0.1:31012",
+ "version": "2025-11-08",
+ "space": {
+  "id": "bafyreibyk4m3mq5y5qavgstddyqkc7lf4gkuflvujah7r5jfwccvlr5sfu.17lnep2udt5yl",
+  "name": "claude testing grounds"
+ },
+ "types": [
+  {
+   "id": "bafyreidckkbwjosjexwyd75mf226zt7olgrwpx7vpbyzekxj2gksf7bj44",
+   "key": "audio",
+   "name": "Audio",
+   "layout": "basic",
+   "plural_name": "Audio",
+   "properties": [
+    "added_date",
+    "backlinks",
+    "created_date",
+    "creator",
+    "links",
+    "tag"
+   ]
+  },
+  {
+   "id": "bafyreihff66wojjwpecgu4f2w53iy3n6qh2vktszbdepqrgcgmhwi6a3oe",
+   "key": "bookmark",
+   "name": "Bookmark",
+   "layout": "bookmark",
+   "plural_name": "Bookmarks",
+   "properties": [
+    "backlinks",
+    "created_date",
+    "creator",
+    "links",
+    "source",
+    "tag"
+   ]
+  },
+  {
+   "id": "bafyreibawpg4nyl6lej6n7bhaz7murbeyl7m2e66zj7gvyvsx36jpia77y",
+   "key": "chat_derived",
+   "name": "Chat",
+   "layout": "chat",
+   "plural_name": "Chats",
+   "properties": [
+    "backlinks",
+    "created_date",
+    "creator",
+    "links",
+    "tag"
+   ]
+  },
+  {
+   "id": "bafyreidjv3l6thekluetlnpzv5mb5om4ajrbj6ipt3u2htz3o6lw4mbcku",
+   "key": "collection",
+   "name": "Collection",
+   "layout": "collection",
+   "plural_name": "Collections",
+   "properties": [
+    "backlinks",
+    "created_date",
+    "creator",
+    "links",
+    "tag"
+   ]
+  },
+  {
+   "id": "bafyreibwqdf3jtwpgl4zg2qyyhqrncqbemeiwdlfyex5n5jb7fshjbln2y",
+   "key": "file",
+   "name": "File",
+   "layout": "basic",
+   "plural_name": "Files",
+   "properties": [
+    "added_date",
+    "backlinks",
+    "created_date",
+    "creator",
+    "links",
+    "tag"
+   ]
+  },
+  {
+   "id": "bafyreihej3ahjh5b5btjtsknyf3p3javo6oje3zyqgnsigcltpx4pblpnm",
+   "key": "image",
+   "name": "Image",
+   "layout": "basic",
+   "plural_name": "Images",
+   "properties": [
+    "added_date",
+    "backlinks",
+    "created_date",
+    "creator",
+    "links",
+    "tag"
+   ]
+  },
+  {
+   "id": "bafyreicklfq55myuz5tpis66nrulpjspl2c6txih7idcsuuuoe55nv4uc4",
+   "key": "page",
+   "name": "Page",
+   "layout": "basic",
+   "plural_name": "Pages",
+   "properties": [
+    "backlinks",
+    "created_date",
+    "creator",
+    "links",
+    "tag"
+   ]
+  },
+  {
+   "id": "bafyreidgkudugjg2l35qqet7dmsjalojwehjpmloqsbrca5ppeabyxsoxa",
+   "key": "participant",
+   "name": "Space member",
+   "layout": "participant",
+   "plural_name": "Space members",
+   "properties": [
+    "backlinks",
+    "created_date",
+    "creator",
+    "links",
+    "tag"
+   ]
+  },
+  {
+   "id": "bafyreiczyxvuybcbzfrlplfus7y2lwqmvg3i7dragix5whksoypygtis3e",
+   "key": "probe_bad_ref",
+   "name": "Probe Renamed",
+   "layout": "basic",
+   "plural_name": "",
+   "properties": [
+    "does_not_exist",
+    "tag"
+   ]
+  },
+  {
+   "id": "bafyreibytlks3lu3qsq54ksh22rpfs3ge43tgklnrxftk2wnibous7vgju",
+   "key": "probe_empty",
+   "name": "Probe Empty",
+   "layout": "basic",
+   "plural_name": "",
+   "properties": [
+    "backlinks",
+    "created_date",
+    "creator",
+    "description",
+    "links",
+    "tag"
+   ]
+  },
+  {
+   "id": "bafyreifeiusjy6igzrelxhdwplmzlndjgzwdowavov44xvfls4zfwuvmhe",
+   "key": "probe_item",
+   "name": "Probe Item",
+   "layout": "basic",
+   "plural_name": "Probe Items",
+   "properties": [
+    "description",
+    "done",
+    "probe_count",
+    "probe_due",
+    "probe_notes",
+    "probe_status",
+    "tag"
+   ]
+  },
+  {
+   "id": "bafyreidqorrhrdi4zypp5tfeirw2j36vco6ogqvq55by2p34mh4ltnadsa",
+   "key": "set",
+   "name": "Query",
+   "layout": "set",
+   "plural_name": "Queries",
+   "properties": [
+    "backlinks",
+    "created_date",
+    "creator",
+    "links",
+    "tag"
+   ]
+  },
+  {
+   "id": "bafyreigmn2i6o5vruhcmrschtvujzqrqtnr6qq567cxhfli5kmwdyoeskq",
+   "key": "template",
+   "name": "Template",
+   "layout": "basic",
+   "plural_name": "Templates",
+   "properties": [
+    "backlinks",
+    "created_date",
+    "creator",
+    "links",
+    "tag"
+   ]
+  },
+  {
+   "id": "bafyreiamubwctylzq346idd7wasafzsc2l5yl7whzgqwqa6mjckhb2s7ay",
+   "key": "video",
+   "name": "Video",
+   "layout": "basic",
+   "plural_name": "Video",
+   "properties": [
+    "added_date",
+    "backlinks",
+    "created_date",
+    "creator",
+    "links",
+    "tag"
+   ]
+  }
+ ],
+ "properties": [
+  {
+   "id": "bafyreihkowdk7sdmhy6pm5bnhxrufgezspyfiwzgdzqtabmwhkn5pgt3ju",
+   "key": "added_date",
+   "name": "Added date",
+   "format": "date"
+  },
+  {
+   "id": "bafyreidx3esqpfh7uzxe43cbjmeang5hfjw2fcygl2wimoworva2dkf7dq",
+   "key": "aperture",
+   "name": "Camera aperture",
+   "format": "text"
+  },
+  {
+   "id": "bafyreifubh23kphmtvcnu3hqzalgyyd7a5hi7dprvoj3lwx7ydtp2icxki",
+   "key": "artist",
+   "name": "Artist",
+   "format": "text"
+  },
+  {
+   "id": "bafyreia6ub4ipovqsgfvawakqwjnv3plmqcwicok3vejwezagt65klwhpi",
+   "key": "audio_album",
+   "name": "Album",
+   "format": "text"
+  },
+  {
+   "id": "bafyreieo4dmgto3p4sglyl422lyjo7besfvwtnqiftqkzdk7gf6hb3clta",
+   "key": "audio_album_track_number",
+   "name": "Track #",
+   "format": "number"
+  },
+  {
+   "id": "bafyreieevpdpfkfmprl5mzroanrofoc4yuxfcjtnx6syhxlu4m4kndsi4a",
+   "key": "audio_genre",
+   "name": "Audio genre",
+   "format": "text"
+  },
+  {
+   "id": "bafyreidtbjkebg6a722nwzul6g55adlt6pjl3pnoe4llrmxshijdmhkrru",
+   "key": "audio_lyrics",
+   "name": "Lyrics",
+   "format": "text"
+  },
+  {
+   "id": "bafyreiaubm2lda57kmahu4fkawnh7hnebi3wiacek4vcd4nn72yn6ngzsq",
+   "key": "backlinks",
+   "name": "Backlinks",
+   "format": "objects"
+  },
+  {
+   "id": "bafyreiburivzzyzym24d74tleqs4g7mx6p767wsjm7srk4du6kwmi3t6au",
+   "key": "camera",
+   "name": "Camera",
+   "format": "text"
+  },
+  {
+   "id": "bafyreih75kzqpqg4wgn4fj5iusqzhs2ioo3ugxftlavw2jwbdxqutp4asq",
+   "key": "camera_iso",
+   "name": "ISO",
+   "format": "number"
+  },
+  {
+   "id": "bafyreih2u2fmunoeby7co74ql6t5j6rlbptamnryfsk2bczsddvo5pqixu",
+   "key": "created_date",
+   "name": "Creation date",
+   "format": "date"
+  },
+  {
+   "id": "bafyreigbb5mmuxutzm45rnmhsxgovyftctn53fodgn7fgvwd3okwzcfboa",
+   "key": "created_in_context",
+   "name": "Created in context",
+   "format": "objects"
+  },
+  {
+   "id": "bafyreihnoh3rais3vvol6jnvffes5iy4lnkq4un467p2ung5yhtjn7zgji",
+   "key": "creator",
+   "name": "Created by",
+   "format": "objects"
+  },
+  {
+   "id": "bafyreidbpmf5e6budbyyze6rktkktbgz4idkw5dkjz5hbyruk4b54a7tji",
+   "key": "description",
+   "name": "Description",
+   "format": "text"
+  },
+  {
+   "id": "bafyreicphf7vdhoyr37t5gofjvfjj6s3g4c4yf2kn3noreo2sdlnlhjnn4",
+   "key": "does_not_exist",
+   "name": "does_not_exist",
+   "format": "text"
+  },
+  {
+   "id": "bafyreie3uaiuai5eni3nqj3uduxcjqrj43rvlsmvktxjuwd4dvz33ff4y4",
+   "key": "done",
+   "name": "Done",
+   "format": "checkbox"
+  },
+  {
+   "id": "bafyreigx3pxiotv4kafgldtxdomj3l4kmijt2bbrttft5rgtaxwbfqonuq",
+   "key": "exposure",
+   "name": "Camera exposure",
+   "format": "text"
+  },
+  {
+   "id": "bafyreicopjphg74g2vlelx5jls3oenrdmu6bsy6ejbwb7r6pbu6jmpujsm",
+   "key": "file_ext",
+   "name": "File extension",
+   "format": "text"
+  },
+  {
+   "id": "bafyreidegazq5b3ptwzk5v6nozgyresgyjpgykkmw2ld25i4ydizvsfamm",
+   "key": "focal_ratio",
+   "name": "Focal ratio",
+   "format": "number"
+  },
+  {
+   "id": "bafyreie3q5q5tmevpdrjlhpspocf2yenlyp6mnulw7frp6cn6q3u3fynli",
+   "key": "height_in_pixels",
+   "name": "Height",
+   "format": "number"
+  },
+  {
+   "id": "bafyreibxcewwimkugg6yotyshjhqjgbrx3zox5l5lv2ggi2z7yler6mgfu",
+   "key": "last_message_date",
+   "name": "Last message date",
+   "format": "date"
+  },
+  {
+   "id": "bafyreif246go6be2a5yyncd5dmzl3f35wpbogyjfb2vywx5uc3vlarpsku",
+   "key": "last_modified_by",
+   "name": "Last modified by",
+   "format": "objects"
+  },
+  {
+   "id": "bafyreiaxs26nar5vhhcbviojdvcnzz4dpktrtdysjqg3jzqj5mxmfel4du",
+   "key": "last_modified_date",
+   "name": "Last modified date",
+   "format": "date"
+  },
+  {
+   "id": "bafyreiea5l2edh7w6l7osq6xwcihoot3dm7z6lkkpq7ksi33hebalub6nm",
+   "key": "last_modified_via",
+   "name": "Last modified via",
+   "format": "text"
+  },
+  {
+   "id": "bafyreiajh24vlnolqymbg57n4h4tft2lrnlc75gl673a4mkcc5egljbnlm",
+   "key": "last_opened_date",
+   "name": "Last opened date",
+   "format": "date"
+  },
+  {
+   "id": "bafyreiftcevlzoso7xuutzaz2ymif5c44ekm4erq7ztrg4liopxiwifeuq",
+   "key": "links",
+   "name": "Links",
+   "format": "objects"
+  },
+  {
+   "id": "bafyreibwomktiscswfevd3qctl5dinohoqvgyg2qmlqtn26fu4abwdiryi",
+   "key": "notification_subscribers",
+   "name": "Notification subscribers",
+   "format": "objects"
+  },
+  {
+   "id": "bafyreib7dghy4bl6gfhqrqop5qmjmp77o7j4uckuht5tu57kskhlli264a",
+   "key": "probe_count",
+   "name": "Probe Count",
+   "format": "number"
+  },
+  {
+   "id": "bafyreidi2zsfqgd7xs2l4u4w4ay6onhhye6xdcvknqlftwguufid5ecob4",
+   "key": "probe_due",
+   "name": "Probe Due",
+   "format": "date"
+  },
+  {
+   "id": "bafyreicmrirww7sapdmmahy24soblgsq6utl3iiwstiry4m3te3ymhneve",
+   "key": "probe_notes",
+   "name": "Probe Notes",
+   "format": "text"
+  },
+  {
+   "id": "bafyreihxs3usvteoztfhkruztggaz67vyc7jcdcb76o5knk44m77ppnsoq",
+   "key": "probe_status",
+   "name": "Probe Status",
+   "format": "select"
+  },
+  {
+   "id": "bafyreie2vwiipevcaxenf5ezchpllexicqt6joogmpn6ilfjrmmmdsyswq",
+   "key": "released_year",
+   "name": "Released year",
+   "format": "number"
+  },
+  {
+   "id": "bafyreiepak7ezess2wpo7mmzebgveemfl44bgziigvrr3tdgjnuckmufie",
+   "key": "size_in_bytes",
+   "name": "Size",
+   "format": "number"
+  },
+  {
+   "id": "bafyreiggoex6fxd3ql4zlt5rxsyeqf2ww5rrp5usf3rv5c2mh752yygke4",
+   "key": "source",
+   "name": "Source",
+   "format": "url"
+  },
+  {
+   "id": "bafyreih6vfjgri7is3ay7xy5zvkqbutijevd3wywv4tq3wvwhltltilumy",
+   "key": "tag",
+   "name": "Tag",
+   "format": "multi_select"
+  },
+  {
+   "id": "bafyreicj7r76fafwz6hq4svw5l3lmcpl6kvhc4qn36xljxkqmfdjd3hmfi",
+   "key": "width_in_pixels",
+   "name": "Width",
+   "format": "number"
+  }
+ ],
+ "tags": {
+  "probe_status": [
+   "Closed",
+   "Open"
+  ],
+  "tag": [
+   "alpha"
+  ]
+ },
+ "tag_status": "ok",
+ "objects": [
+  {
+   "id": "bafyreibb6pxwca5jf3ur645rndplppi3hbbjrs7true2674wpsg342mm3y",
+   "name": "another dummy page",
+   "type_key": "page",
+   "type_name": "Page",
+   "archived": false,
+   "properties": {
+    "last_modified_date": "2026-12-17T18:25:41Z",
+    "last_modified_by": [
+     "_participant_bafyreibyk4m3mq5y5qavgstddyqkc7lf4gkuflvujah7r5jfwccvlr5sfu_17lnep2udt5yl_ABAV9CqtH8MH6mfWQrQvcHG3j4qeWPKGJwNLQL2xqcg4kg9d"
+    ],
+    "creator": [
+     "_participant_bafyreibyk4m3mq5y5qavgstddyqkc7lf4gkuflvujah7r5jfwccvlr5sfu_17lnep2udt5yl_ABAV9CqtH8MH6mfWQrQvcHG3j4qeWPKGJwNLQL2xqcg4kg9d"
+    ],
+    "created_date": "2026-12-17T18:25:33Z"
+   }
+  },
+  {
+   "id": "bafyreibxp26zcydop4uhpujljptgg3l6ryififak46cqo5mkhdzqms6aye",
+   "name": "Probe Garbage Values",
+   "type_key": "probe_item",
+   "type_name": "Probe Item",
+   "archived": false,
+   "properties": {
+    "created_date": "2026-11-24T19:45:21Z",
+    "probe_due": "tomorrow",
+    "source": "not a url",
+    "last_modified_by": [
+     "_participant_bafyreibyk4m3mq5y5qavgstddyqkc7lf4gkuflvujah7r5jfwccvlr5sfu_17lnep2udt5yl_"
+    ],
+    "creator": [
+     "_participant_bafyreibyk4m3mq5y5qavgstddyqkc7lf4gkuflvujah7r5jfwccvlr5sfu_17lnep2udt5yl_ABAV9CqtH8MH6mfWQrQvcHG3j4qeWPKGJwNLQL2xqcg4kg9d"
+    ]
+   }
+  },
+  {
+   "id": "bafyreieyan3il7fnjbb6cgbubbiocztfcdnb22cb4q5bcgen2i66d2373q",
+   "name": "Probe Object 1",
+   "type_key": "probe_item",
+   "type_name": "Probe Item",
+   "archived": false,
+   "properties": {
+    "last_modified_date": "2026-11-24T20:12:10Z",
+    "last_modified_by": [
+     "_participant_bafyreibyk4m3mq5y5qavgstddyqkc7lf4gkuflvujah7r5jfwccvlr5sfu_17lnep2udt5yl_ABAV9CqtH8MH6mfWQrQvcHG3j4qeWPKGJwNLQL2xqcg4kg9d"
+    ],
+    "tag": [
+     "alpha"
+    ],
+    "description": "happy path",
+    "created_date": "2026-11-24T19:45:06Z",
+    "probe_due": "2026-12-01T00:00:00Z",
+    "probe_status": "Closed",
+    "creator": [
+     "_participant_bafyreibyk4m3mq5y5qavgstddyqkc7lf4gkuflvujah7r5jfwccvlr5sfu_17lnep2udt5yl_ABAV9CqtH8MH6mfWQrQvcHG3j4qeWPKGJwNLQL2xqcg4kg9d"
+    ],
+    "probe_notes": "hello",
+    "probe_count": 6
+   }
+  },
+  {
+   "id": "bafyreigidpi4tw7zn24ttvuhbisaspwxtjaysza7cj6sop5kerkkfqm6zq",
+   "name": "Probe Wrong Shapes",
+   "type_key": "probe_bad_ref",
+   "type_name": "Probe Renamed",
+   "archived": false,
+   "properties": {
+    "probe_status": "Open",
+    "last_modified_by": [
+     "_participant_bafyreibyk4m3mq5y5qavgstddyqkc7lf4gkuflvujah7r5jfwccvlr5sfu_17lnep2udt5yl_ABAV9CqtH8MH6mfWQrQvcHG3j4qeWPKGJwNLQL2xqcg4kg9d"
+    ],
+    "creator": [
+     "_participant_bafyreibyk4m3mq5y5qavgstddyqkc7lf4gkuflvujah7r5jfwccvlr5sfu_17lnep2udt5yl_ABAV9CqtH8MH6mfWQrQvcHG3j4qeWPKGJwNLQL2xqcg4kg9d"
+    ],
+    "probe_notes": "42",
+    "probe_due": "2026-12-01T00:00:00Z",
+    "created_date": "2026-11-24T19:45:12Z",
+    "last_modified_date": "2026-11-24T20:12:17Z"
+   }
+  },
+  {
+   "id": "bafyreigkks4kyhf7covod4uu3ugbnoewvnh7ax5o4ngcjqb6bpxchwlkke",
+   "name": "just a page i made",
+   "type_key": "page",
+   "type_name": "Page",
+   "archived": false,
+   "properties": {
+    "created_date": "2026-12-16T20:13:20Z",
+    "links": [
+     "bafyreifzwm4ltz3cf4bvbiucc5a7rgvew2dgkx5mfr3g3tfhloovid5iym"
+    ],
+    "last_modified_by": [
+     "_participant_bafyreibyk4m3mq5y5qavgstddyqkc7lf4gkuflvujah7r5jfwccvlr5sfu_17lnep2udt5yl_ABN62vaSYjKLKbYU8K2mw1mDaGBtojttnLsbgNo6cxNqyNHZ"
+    ],
+    "creator": [
+     "_participant_bafyreibyk4m3mq5y5qavgstddyqkc7lf4gkuflvujah7r5jfwccvlr5sfu_17lnep2udt5yl_ABAV9CqtH8MH6mfWQrQvcHG3j4qeWPKGJwNLQL2xqcg4kg9d"
+    ],
+    "last_modified_date": "2026-12-16T20:39:55Z"
+   }
+  }
+ ]
+}

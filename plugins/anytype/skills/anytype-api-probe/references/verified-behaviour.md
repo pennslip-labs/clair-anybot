@@ -34,7 +34,7 @@ When a row changes, edit the files in the "Then edit" column so they state the o
 | D6 | Does `--rollback` remove everything, and does a rerun after rollback start clean? | UNVERIFIED | `--rollback`, then `snapshot` and `diff` against the pre-run snapshot | | apply_bundle.py |
 | D7 | Can a Query be created through the API with a source that actually works (its view returns the source type's objects)? | UNVERIFIED | `query-probe --yes-write` (VERDICT D7 line, `query-results.json`); confirm by eye with `--keep` | | build-import SKILL gaps, apply_bundle.py query handling, design-types SKILL |
 | D9 | Can views be created or edited through the API (POST/PATCH on a list's views)? | UNVERIFIED | `query-probe` steps "create a view on a query" and "update a view" | | build-import SKILL gaps, design-types SKILL |
-| D10 | Does the pre-release `/v2` API exist on this app build, and what do its types, schemas and lists routes accept? | UNVERIFIED | `query-probe` GET /v2 steps; if present, read its spec with `spec` | | whole plugin: the request shapes may change |
+| D10 | Does the pre-release `/v2` API exist on this app build, and what do its types, schemas and lists routes accept? | CONFIRMED (anytype-cli 0.5.4, heart 0.51.9) | `query-probe` GET /v2 steps; if present, read its spec with `spec` | `test-runs/2026-11-25-bot/openapi-2025-11-08.json`, `test-runs/2026-12-18-native-mcp/` | whole plugin: the request shapes may change |
 | D8 | Is the stage-gate read-back enough to catch a failed type creation before objects are written? | UNVERIFIED | Needs a failing type payload on the real API; otherwise confirmed only on a mock | | apply_bundle.py |
 
 ## API behaviour (test with `write-probe`, write space only)
@@ -47,8 +47,22 @@ When a row changes, edit the files in the "Then edit" column so they state the o
 | A4 | How are property values passed when creating an object (text, number, select, objects)? | UNVERIFIED | `write-probe`, "create object" steps and the read-back | | same |
 | A5 | Can an existing type be changed (add a property) with PATCH? | UNVERIFIED | `write-probe`, PATCH step | | design-types SKILL "Import only creates" |
 | A6 | Can the API create Collection, Set or Query objects? (Source: see D7.) | UNVERIFIED | `write-probe`, last two steps | | build-import SKILL hard rules |
-| A7 | Do creation calls hit rate limits (HTTP 429) in a batch? | UNVERIFIED | `write-probe` output | | |
+| A7 | Do creation calls hit rate limits (HTTP 429) in a batch? | CONFIRMED | `write-probe` output | `test-runs/2026-12-18-native-mcp/write-tests/log-t5*.txt`: 429 `rate_limit_exceeded`, no Retry-After, burst ~5, 1–2 writes/s safe (heart 0.51.9) | apply_bundle.py (pace writes, back off on 429) |
+
+## Native MCP (`/mcp/{small,large,full}`, test with `test-runs/2026-12-18-native-mcp/scripts/`)
+
+| # | Question | Status | Evidence |
+|---|---|---|---|
+| M1 | Does the bot serve native MCP? | CONFIRMED: all three tiers on anytype-cli 0.5.4 (heart 0.51.9). small 8 tools, large 14, full 50 | `test-runs/2026-12-18-native-mcp/tools-*.json` |
+| M2 | Are number, date, url and objects values checked on create (H1)? | REFUTED: stored as-is on the small and full tiers. Select options are checked | `write-tests/log-t2.txt`, `log-t3.txt` |
+| M3 | Does a property typo in create_type mint a property (H2)? | CONFIRMED and now documented (full tier): a new text property, visible in the dry run's `created.properties`. small `set_properties` refuses unknown names with "did you mean" | `write-tests/log-t2.txt` |
+| M4 | Does `dry_run` write nothing? | CONFIRMED for create_type and create_object. It does not run in-write checks (a restricted delete passed its dry run) | `log-t2.txt`, `log-cleanup.txt` |
+| M5 | Is `Idempotency-Key` honoured? | CONFIRMED over REST /v2 (replay plus 409 on a body mismatch). Not exposed by any MCP tool | `log-t4.txt` |
+| M6 | Do chat messages, the status line, and the message stream with resume work for the bot? | CONFIRMED | `log-t6.txt` |
+| M7 | Can the bot (editor) delete objects other members created? | REFUTED: "restricted: Delete", not even to the Bin. Chats can't be deleted permanently | `README.md` cleanup section |
 
 ## Notes from runs
+
+- 2026-12-18: native MCP probe and write tests on the bot (anytype-cli 0.5.4, heart 0.51.9). Space restored; baseline→final diff empty. Details in `test-runs/2026-12-18-native-mcp/README.md`.
 
 Add dated one-line findings here (what happened, exact error text, Anytype app version).

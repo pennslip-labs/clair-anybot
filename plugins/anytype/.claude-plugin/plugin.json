@@ -1,6 +1,6 @@
 {
   "name": "anytype",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "Work with your Anytype knowledge base: summarize spaces, and create records, types and relations directly in a designated write space through the API (ordered, verified, reversible), or as an AnyBlock v2 import file.",
   "author": {
     "name": "Anytype Plugin Author"

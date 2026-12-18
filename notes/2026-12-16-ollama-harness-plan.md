@@ -1,5 +1,7 @@
 # Local Ollama chat for Anytype: game plan
 
+> **Replaced by [`ROADMAP.md`](ROADMAP.md) (2026-12-18)** for direction and phases. Kept for the model, context and risk background. The "unmerged branch" and "skip the MCP server" parts are out of date: the branch is merged, and the agent now uses native MCP.
+
 Dec 16, 2026 · Desean. Live copy: https://claude.ai/artifact/HGztsEDNHEjEqHcdw65Dzg
 
 ## Summary

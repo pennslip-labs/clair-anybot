@@ -1,0 +1,15 @@
+{
+ "jsonrpc": "2.0",
+ "id": 1,
+ "result": {
+  "capabilities": {
+   "tools": {}
+  },
+  "instructions": "Anytype task tools over the local API. The loop: spaces lists space ids when none is known; find (space + query/type/filter) numbers matching objects 1, 2, \u2026 \u2014 pass that number as `object` to the other tools, and re-run find to renumber; find with a space and none of the three matches nothing, so it lists the space unnumbered and no number exists to pass on; describe a type BEFORE create or set_properties \u2014 property names and select option names must match exactly; read lists every block with its text and the short label the editing tools take as `block` \u2014 edit_text alone can skip it: omit block and the find snippet locates the block when it matches exactly one. set_cell's row and col take the text read mode=full shows: a column's header (each column carries it), a row's first cell \u2014 or a row/column id. Dates accept today, tomorrow, +3d, weekday names; @me means the calling user. In filter strings, write multi-word property names with underscores (Due_date). To complete a task-like object, set its done/status property with set_properties. To change an object's type (a page into a Task), pass type to set_properties; only same-family layouts convert, and a refusal names the types it can take. Every error says how to fix the call \u2014 follow it and retry once; do not loop.",
+  "protocolVersion": "2025-06-18",
+  "serverInfo": {
+   "name": "anytype",
+   "version": "1"
+  }
+ }
+}

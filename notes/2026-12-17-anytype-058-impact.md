@@ -1,5 +1,7 @@
 # Anytype 0.58: what it changes for clair-anybot
 
+> **Next steps replaced by [`ROADMAP.md`](ROADMAP.md) (2026-12-18).** Native MCP was confirmed on the bot the next day: see `test-runs/2026-12-18-native-mcp/`.
+
 Dec 17, 2026. Desktop v0.58.0 shipped today with anytype-heart v0.51.16.
 
 ## Short answer

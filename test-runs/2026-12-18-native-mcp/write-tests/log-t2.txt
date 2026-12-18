@@ -1,0 +1,58 @@
+
+### small create bad ZZ Probe Count='abc'
+created bafyreifhjuckvocwo3r6vzbsmeb452gvuxs4bwug4lbskqwhduuwfxessa (ZZ Probe Item) — handle 1
+
+### small create bad ZZ Probe Due='not a date'
+created bafyreibmiin2uwlqxkap6nx3aruwsig5j63fdcxzqgl5gzoedsssvr52cm (ZZ Probe Item) — handle 2
+
+### small create bad ZZ Probe Link='not a url'
+created bafyreibt6pzrttohthhhdx3qawgmjfdef7hsh72hwih6hcgemuox5aglkm (ZZ Probe Item) — handle 3
+
+### small create bad ZZ Probe Ref=['not-an-id']
+created bafyreids6krqcr35aqkca7vnv3fkoqvzjgb7jthyhvhbwgpdbba3fccchq (ZZ Probe Item) — handle 4
+
+### small create bad ZZ Probe Status='Maybe'
+[isError] property "ZZ Probe Status" has no option named "Maybe" — this tool never creates options; existing: Closed, Open
+
+### small create GOOD
+created bafyreictf5ndjrhi32fw2tdjrdwfymjjlnjt4kdztivp5ohqz2aq5bvyjq (ZZ Probe Item) — handle 5
+
+### full create_object bad zz_probe_count='abc'
+{"id":"bafyreih5lvfdg4xnrvp4wyg4g5royz5mvayqwvbcfdg37zkfpvprruvcdu","type":"zz_probe_item","etag":"aeecf5b9"}
+
+### full create_object bad zz_probe_due='not a date'
+{"id":"bafyreietsggkejj6zxmayn4auenftt3ombkm47idnyelrkjkis5u6l6ufe","type":"zz_probe_item","etag":"6b575166"}
+
+### full create_object bad zz_probe_link='not a url'
+{"id":"bafyreihvcpbq7hmd7cf7innbmrlexqhcmf4i37lp466ror463nvtr76dfm","type":"zz_probe_item","etag":"066374d2"}
+
+### full create_object bad zz_probe_ref=['not-an-id']
+{"id":"bafyreiepnw437syxl2ga4cjkosi4eum6qr4znhgybbdm7rdojaxcocqiqy","type":"zz_probe_item","etag":"c7d865b6"}
+
+### full create_object bad zz_probe_status='Maybe'
+[isError] option does not exist
+  /properties/zz_probe_status: property "zz_probe_status" has no option named "Maybe", and this request did not ask to create one (check the spelling against `list_property_options` with key: zz_probe_status, space_id: bafyreibyk4m3mq5y5qavgstddyqkc7lf4gkuflvujah7r5jfwccvlr5sfu.17lnep2udt5yl, or resend with this call again with create_missing_options: true to create it)
+
+### full create_object DRY
+{"type":"zz_probe_item","dry_run":true}
+
+### H2 full create_type typo DRY
+{"key":"zz_probe_typo","dry_run":true,"created":{"properties":[{"key":"zz_probe_cout","name":"zz_probe_cout","format":"text"}]}}
+
+### H2 full create_type typo by name DRY
+{"key":"zz_probe_typo","dry_run":true,"created":{"properties":[{"key":"zz_probe_cout","name":"ZZ Probe Cout","format":"text"}]}}
+
+### H2 small set_properties unknown prop
+1. Probe Wrong Shapes (probe_bad_ref)
+2. Probe Object 1 (probe_item)
+3. Probe Garbage Values (probe_item)
+4. ZZ Probe H1 small ZZ Probe Due (ZZ Probe Item)
+5. ZZ Probe H1 small ZZ Probe Link (ZZ Probe Item)
+6. ZZ Probe Good (ZZ Probe Item)
+7. ZZ Probe H1 small ZZ Probe Ref (ZZ Probe Item)
+8. ZZ Probe H1 full zz_probe_ref (ZZ Probe Item)
+9. ZZ Probe H1 full zz_probe_due (ZZ Probe Item)
+10. ZZ Probe H1 small ZZ Probe Count (ZZ Probe Item)
+11 matches — showing 10; narrow with filter or query, or raise limit
+[isError] set_properties rejected
+  set.ZZ Probe Cout: unknown property "ZZ Probe Cout" — known properties: Added date, Album, Anytype ID, Anytype Identity, Archived, Artist, Audio genre, Backlinks, Bundled Template, CID of invite file for current space, Camera, Camera aperture, Camera exposure, Chat id, Cover image or color, … (125 total) (did you mean ZZ Probe Count? — if not, list all with `describe` on the type (its property listing may be truncated), or create it with an operation outside this tool set (create_property))
