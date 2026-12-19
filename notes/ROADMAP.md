@@ -21,7 +21,7 @@ Updated 2026-12-18. This replaces the phase lists in `2026-12-16-ollama-harness-
 
 - **1a Native MCP, read-only.** DONE 2026-12-18. See `test-runs/2026-12-18-native-mcp/README.md`.
 - **1b Native MCP writes.** DONE 2026-12-18. H1 still open; H2 now documented behaviour; dry run, REST idempotency, rate limit and chat all checked. Ledger rows M1–M7.
-- **1c Ollama benchmarks.** NEXT. The plan is [Local model benchmark plan: Anytype agent](https://claude.ai/artifact/9is3R42UANAF6gXtTBxRCd): speed at 2K–16K tokens, choosing the right tool, multi-step tasks, traps and memory drafting. Candidates are `qwen3.5:4b`, `qwen3.5:9b` and `lfm2.5:8b`, measured against the installed `qwen2.5:3b`, `llama3.2:3b` and `llama3.1:8b`. Done when the results are in `test-runs/<date>-ollama/` and a default model, a quality model and a tool tier are picked.
+- **1c Ollama benchmarks.** NEXT. Built in a separate repo, [clair-ollama-bench](https://github.com/pennslip-labs/clair-ollama-bench) (local `../clair-ollama-bench`). It reads the machine's specs, suggests models to pull from Ollama, runs each model in turn through speed and tool-use tests against a mock of the native MCP small tier, and reports each model's strengths, weaknesses and best uses. Development of the benchmark happens there, not here. Done when the full run on this laptop picks a default model, a quality model and a tool tier.
 
 ## Phase 2: Agent core, read-only (MVP)
 
