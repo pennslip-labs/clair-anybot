@@ -21,7 +21,7 @@ Updated 2026-12-18. This replaces the phase lists in `2026-12-16-ollama-harness-
 
 - **1a Native MCP, read-only.** DONE 2026-12-18. See `test-runs/2026-12-18-native-mcp/README.md`.
 - **1b Native MCP writes.** DONE 2026-12-18. H1 still open; H2 now documented behaviour; dry run, REST idempotency, rate limit and chat all checked. Ledger rows M1–M7.
-- **1c Ollama benchmarks.** NEXT. Built in a separate repo, [clair-ollama-bench](https://github.com/pennslip-labs/clair-ollama-bench) (local `../clair-ollama-bench`). It reads the machine's specs, suggests models to pull from Ollama, runs each model in turn through speed and tool-use tests against a mock of the native MCP small tier, and reports each model's strengths, weaknesses and best uses. Development of the benchmark happens there, not here. Done when the full run on this laptop picks a default model, a quality model and a tool tier.
+- **1c Ollama benchmarks.** NEXT. Built in a separate repo, [clair-ollama-bench](https://github.com/pennslip-labs/clair-ollama-bench) (local `../clair-ollama-bench`). It reads the machine's specs, suggests models to pull from Ollama, runs each model in turn through speed and tool-use tests against a mock of the native MCP small tier, and reports each model's strengths, weaknesses and best uses. Development of the benchmark happens there, not here. The mock is a filter, not a replica of heart (decided 2026-12-21): it screens out weak models, and the top 1–2 are then confirmed in a dedicated live Anytype test space with no personal data. Done when the full run on this laptop, plus that live check, picks a default model, a quality model and a tool tier. Status 2026-12-22: bench 0.4.0 prunes and shortlists instead of naming a winner, records thinking and judges traps by outcome (bench `notes/2026-12-22-fair-checks-and-pruning.md`). Current lead: `qwen3.5:4b` with thinking on. `qwen3.5:9b` is blocked by Ollama 0.30.5's tool-call parser on write tasks. `lfm2.5:8b` is pruned for harmful writes. Ollama was updated to 0.40.25 on 2026-12-22. That makes earlier results incomparable, breaks 9b's tool calls with thinking off, and stops lfm from thinking. Open items before Phase 2 are in the bench's `notes/2026-12-22-ollama-0.40-update.md`. The full `qwen3.5:4b` (thinking on) run on 0.40 is the new baseline: 53 of 57 runs passed, 1 harmful write (it marked tasks Done when asked to delete them), and it reads about 60% faster than on 0.30.5. It needs a second 0.40 finalist (`qwen3.5:2b`, maybe 9b with thinking on) before the live test.
 
 ## Phase 2: Agent core, read-only (MVP)
 
@@ -29,6 +29,7 @@ Updated 2026-12-18. This replaces the phase lists in `2026-12-16-ollama-harness-
 - **Chat** goes through REST v2 (`messages/stream` with `Last-Event-ID`, `status`). The **model** sees only the small tier's read tools (`spaces, find, read, describe`). One MCP session per conversation, because handles are session-scoped.
 - **Three swappable interfaces:** chat, knowledge base and model.
 - **Rules from Anytype's agents skill** go into the system prompt (`2026-12-18-agents-skill-review.md`). Check the name of a `find` result before acting on its number, because `find` is fuzzy.
+- **H1 reminder (from the Phase 1c benchmark, 2026-12-22).** The agent itself must guard against H1; choosing a model won't. Both top local models (`qwen3.5:4b` with thinking on, `lfm2.5:8b` with thinking off) wrote `"excellent"` into the number property Rating, and the server stored it without complaint. Phase 2 is read-only, but design the knowledge-base interface now so that every write path checks number, date, url and objects values and asks when a value doesn't fit. Phase 4 then only has to switch it on. Evidence: clair-ollama-bench `trap-bad-number` (its `note`) and `notes/2026-12-22-fair-checks-and-pruning.md`.
 - **MVP done when:** messages sent from the phone while the laptop is off get correct, cited answers within minutes of it starting.
 
 ## Phase 3: Memory and retrieval
@@ -38,7 +39,7 @@ Updated 2026-12-18. This replaces the phase lists in `2026-12-16-ollama-harness-
 
 ## Phase 4: Writes from chat
 
-- Client-side value checks before every write (H1 is open upstream). Refuse new properties that look like typos of existing ones (H2).
+- Client-side value checks before every write (H1 is open upstream; local models do write bad values, see the Phase 2 H1 reminder). Refuse new properties that look like typos of existing ones (H2).
 - Dry run first; "reply yes" for anything structural or bulk; `Idempotency-Key` on every REST write; pace writes under the rate limit (about 2 per second, back off on 429).
 - Every write recorded in a trace (inputs, outputs, ids), which backs an "undo last" command.
 
