@@ -33,6 +33,8 @@ The space was restored afterwards. A diff of `before.json` against `final.json` 
 
 ## Ledger rows this settles (`plugins/anytype/skills/anytype-api-probe/references/verified-behaviour.md`)
 
+> Tracked in GitHub issues: #11 (update the ledger), #12 (rows not run).
+
 - A1 CONFIRMED: `/docs/openapi.json` is served. It documents /v2 only.
 - D1, D2, D3, D4 CONFIRMED with the shapes above.
 - D5 REFUTED on /v1 (500 plus an orphan). Solved on /v2 `create-collection`.
@@ -41,6 +43,8 @@ The space was restored afterwards. A diff of `before.json` against `final.json` 
 - Not run: D8, D9, D10, A2–A7, all the I rows (import zip).
 
 ## Proposed fixes (not yet made)
+
+> Tracked in GitHub issues: #5, #9, #10.
 
 1. **Move apply_bundle to /v2** (it's the documented API): `create-collection` and `create-query` for collection and query objects, and create-object with `markdown`. This fixes H4, D5 and D7.
 2. **Stop retrying after a 5xx.** After a 5xx, search by name and type first. If the object exists, record it in state (fixes H4 and H5).

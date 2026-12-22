@@ -2,6 +2,8 @@
 
 Updated 2026-12-18. This replaces the phase lists in `2026-12-16-ollama-harness-plan.md` and the next steps in `2026-12-17-anytype-058-impact.md`. Those notes still hold useful background (model choices, context levers, risks).
 
+> Open work is tracked in [GitHub issues](https://github.com/pennslip-labs/clair-anybot/issues), with a milestone per phase, since 2026-12-22. This file holds the direction and the reasons.
+
 ## Direction
 
 - **Anytype's native MCP does the data work.** The bot serves `/mcp/{small,large,full}` today (anytype-cli 0.5.4, heart 0.51.9). We don't wrap it or proxy it.
@@ -10,6 +12,8 @@ Updated 2026-12-18. This replaces the phase lists in `2026-12-16-ollama-harness-
 - **The plugin shrinks** to native MCP config plus skills (knowledge, conventions). `apply_bundle.py` and the bundle tooling stay only if the import-zip path is still wanted.
 
 ## Step 0: Cleanup (separate PR)
+
+> Tracked in GitHub issues: #5, #6, #7, #8.
 
 - Delete merged branches: `import-synced-plugin`, `claude/project-thread-xeq2po`, `claude/project-thread-uwqmdi`.
 - Point `plugins/anytype/.mcp.json` at `${api_base_url}/mcp/<tier>` instead of `npx @anyproto/anytype-mcp`.
@@ -25,6 +29,8 @@ Updated 2026-12-18. This replaces the phase lists in `2026-12-16-ollama-harness-
 
 ## Phase 2: Agent core, read-only (MVP)
 
+> Tracked in GitHub issues: #14, #15, #16.
+
 - `systemd --user` service watching one chat ("Clair"). It keeps a SQLite checkpoint (`state_id`), answers queued messages oldest first, sets the status line while working and links objects in replies.
 - **Chat** goes through REST v2 (`messages/stream` with `Last-Event-ID`, `status`). The **model** sees only the small tier's read tools (`spaces, find, read, describe`). One MCP session per conversation, because handles are session-scoped.
 - **Three swappable interfaces:** chat, knowledge base and model.
@@ -34,10 +40,14 @@ Updated 2026-12-18. This replaces the phase lists in `2026-12-16-ollama-harness-
 
 ## Phase 3: Memory and retrieval
 
+> Tracked in GitHub issues: #17, #18.
+
 - Memory and Conversation summary types in the chat's space. The model proposes drafts; you keep or delete them. Pinned memories go into every prompt.
 - A local search index. The bot has no semantic search, so it is embeddings in SQLite, refreshed from the search stream. Plus a space map, a rolling chat summary and a per-request token budget.
 
 ## Phase 4: Writes from chat
+
+> Tracked in GitHub issues: #19, #20.
 
 - Client-side value checks before every write (H1 is open upstream; local models do write bad values, see the Phase 2 H1 reminder). Refuse new properties that look like typos of existing ones (H2).
 - Dry run first; "reply yes" for anything structural or bulk; `Idempotency-Key` on every REST write; pace writes under the rate limit (about 2 per second, back off on 429).
@@ -45,15 +55,21 @@ Updated 2026-12-18. This replaces the phase lists in `2026-12-16-ollama-harness-
 
 ## After Phase 4: the agent's toolbox lives in the space
 
+> Tracked in GitHub issues: #21.
+
 - **Tools as objects:** a type for agent tools (description, input schema, the program or MCP call it maps to), like the `anytype_program` / `anytype_tool` convention in Anytype's agents skill. You can see, edit and share them, and they sync to the phone.
 - **Prompts as objects:** a Prompt type holding reusable system prompts, task templates and per-space instructions, which the agent loads by name.
 - **Traces as objects:** optional; long-term history of what the agent did.
 
 ## Phase 5: Cloud backends and other users
 
+> Tracked in GitHub issues: #22.
+
 - Claude and Gemini behind the model interface; the full tier is usable there. Per-user config and packaging. The memory and toolbox conventions ship as a skill any MCP client can use.
 
 ## Open questions
+
+> Tracked in GitHub issues: #7, #13.
 
 - Keep the import-zip path (`legacy/`) or delete it?
 - When anytype-cli picks up heart ≥ 0.51.16: re-probe H1, H2 and the rate limit (#3382 should make it wait up to 1 s instead of refusing at once).
