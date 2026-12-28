@@ -1,6 +1,22 @@
 # clair-anybot roadmap: the Anytype agent
 
-Updated 2026-12-18. This replaces the phase lists in `2026-12-16-ollama-harness-plan.md` and the next steps in `2026-12-17-anytype-058-impact.md`. Those notes still hold useful background (model choices, context levers, risks).
+Updated 2026-12-28. This replaces the phase lists in `2026-12-16-ollama-harness-plan.md` and the next steps in `2026-12-17-anytype-058-impact.md`. Those notes still hold useful background (model choices, context levers, risks).
+
+> Open work is tracked in [GitHub issues](https://github.com/pennslip-labs/clair-anybot/issues), with a milestone per phase, since 2026-12-22. This file holds the direction and the reasons.
+
+## Where we are (2026-12-28)
+
+**Phase 1 is done. Phase 2, building the agent, is next.** A local model can work with Anytype through the native MCP: in the live test `qwen3.5:4b` passed 17 of 18 tasks. Its one failure was a harmful write, so the agent's own code has to guard every write (Phase 4).
+
+### Next steps, in order
+
+1. **Model interface** (#15): the Ollama backend and the rule that the user always gets a reply. *Done when* offline tests with a scripted fake model cover an empty answer, an HTTP 500 and a model that never answers.
+2. **Knowledge base, read tools and prompt** (#16): the MCP client with only the four read tools, joined to step 1 as a terminal command that answers one question. *Done when* `qwen3.5:4b` answers questions about the test space correctly, naming the objects it used, and any write call is refused by the code.
+3. **Chat service** (#14): the same loop behind the Clair chat, with the checkpoint and queue. *Done when* the Phase 2 goal below is met.
+
+Then Phase 3 (memory and retrieval) and Phase 4 (writes). Step 0 (cleanup) can be done alongside; it doesn't block the agent.
+
+**To settle before step 1** (proposed, not decided): write it in Python with the standard library only, in a new `agent/` folder in this repo, starting from the benchmark's tested loop and MCP client (`clairbench/agent.py`, `ollama.py`, `live.py`).
 
 ## Direction
 
@@ -10,6 +26,8 @@ Updated 2026-12-18. This replaces the phase lists in `2026-12-16-ollama-harness-
 - **The plugin shrinks** to native MCP config plus skills (knowledge, conventions). `apply_bundle.py` and the bundle tooling stay only if the import-zip path is still wanted.
 
 ## Step 0: Cleanup (separate PR)
+
+> Tracked in GitHub issues: #5, #6, #7, #8.
 
 - Delete merged branches: `import-synced-plugin`, `claude/project-thread-xeq2po`, `claude/project-thread-uwqmdi`.
 - Point `plugins/anytype/.mcp.json` at `${api_base_url}/mcp/<tier>` instead of `npx @anyproto/anytype-mcp`.
@@ -21,28 +39,52 @@ Updated 2026-12-18. This replaces the phase lists in `2026-12-16-ollama-harness-
 
 - **1a Native MCP, read-only.** DONE 2026-12-18. See `test-runs/2026-12-18-native-mcp/README.md`.
 - **1b Native MCP writes.** DONE 2026-12-18. H1 still open; H2 now documented behaviour; dry run, REST idempotency, rate limit and chat all checked. Ledger rows M1–M7.
-- **1c Ollama benchmarks.** NEXT. The plan is [Local model benchmark plan: Anytype agent](https://claude.ai/artifact/9is3R42UANAF6gXtTBxRCd): speed at 2K–16K tokens, choosing the right tool, multi-step tasks, traps and memory drafting. Candidates are `qwen3.5:4b`, `qwen3.5:9b` and `lfm2.5:8b`, measured against the installed `qwen2.5:3b`, `llama3.2:3b` and `llama3.1:8b`. Done when the results are in `test-runs/<date>-ollama/` and a default model, a quality model and a tool tier are picked.
+- **1c Ollama benchmarks.** DONE 2026-12-26. Built in a separate repo, [clair-ollama-bench](https://github.com/pennslip-labs/clair-ollama-bench) (local `../clair-ollama-bench`): a mock of the small tier screened the models, then the top two ran on the real server. Full results: [live test](https://github.com/pennslip-labs/clair-ollama-bench/blob/main/notes/2026-12-26-live-test.md) and [Ollama 0.40 screening](https://github.com/pennslip-labs/clair-ollama-bench/blob/main/notes/2026-12-22-ollama-0.40-update.md).
+
+  | Decision | Choice | Why |
+  |---|---|---|
+  | Default model | `qwen3.5:4b`, thinking on | 17 of 18 live tasks, 1 harmful write |
+  | Quality model | none for now | `qwen3.5:9b` passed 16 of 18, also 1 harmful write, and took about 2.2x as long. One run per task, so the scores are level; the speed isn't. |
+  | Tool tier | small | about 2.1K tokens of tools, and the only tier tested with models |
+
+  - **What the agent must handle itself:** both models marked four tasks Done when asked to delete them, and the server stores "excellent" in a number (H1). These became the write checks in #16 and #19. 9b often ended with an empty answer, which became the reply rule in #15.
+  - **Not measured:** live speed. The laptop was in power-saving mode (298 s per task for 4b); the mock averaged 126 s. Measure it in performance mode during Phase 2.
+  - **Benchmark from here:** no more model testing before Phase 2. Rerun the shortlist after an Ollama update, add embedding models and memory drafting for Phase 3 (bench #11, #10), and load the agent's own prompt and tools once they exist (bench #8).
 
 ## Phase 2: Agent core, read-only (MVP)
 
+> Tracked in GitHub issues: #14, #15, #16.
+
 - `systemd --user` service watching one chat ("Clair"). It keeps a SQLite checkpoint (`state_id`), answers queued messages oldest first, sets the status line while working and links objects in replies.
 - **Chat** goes through REST v2 (`messages/stream` with `Last-Event-ID`, `status`). The **model** sees only the small tier's read tools (`spaces, find, read, describe`). One MCP session per conversation, because handles are session-scoped.
-- **Three swappable interfaces:** chat, knowledge base and model.
+- **Three swappable interfaces:** chat, knowledge base and model. The default model is `qwen3.5:4b` with thinking on.
+- **The user always gets a reply,** whichever model is used: ask once more after an empty answer, then the code writes the reply itself. Raw thinking is never shown.
 - **Rules from Anytype's agents skill** go into the system prompt (`2026-12-18-agents-skill-review.md`). Check the name of a `find` result before acting on its number, because `find` is fuzzy.
+- **Write checks are designed here, switched on in Phase 4.** The checks sit in the agent's code, between the model and the MCP server, so they apply to every model. Choosing a better model won't replace them: every top local model wrote a bad value or made a harmful write at least once. The rules per property type are in #16. In Phase 2 the code refuses every write tool.
 - **MVP done when:** messages sent from the phone while the laptop is off get correct, cited answers within minutes of it starting.
 
 ## Phase 3: Memory and retrieval
+
+> Tracked in GitHub issues: #17, #18.
 
 - Memory and Conversation summary types in the chat's space. The model proposes drafts; you keep or delete them. Pinned memories go into every prompt.
 - A local search index. The bot has no semantic search, so it is embeddings in SQLite, refreshed from the search stream. Plus a space map, a rolling chat summary and a per-request token budget.
 
 ## Phase 4: Writes from chat
 
-- Client-side value checks before every write (H1 is open upstream). Refuse new properties that look like typos of existing ones (H2).
-- Dry run first; "reply yes" for anything structural or bulk; `Idempotency-Key` on every REST write; pace writes under the rate limit (about 2 per second, back off on 429).
+> Tracked in GitHub issues: #19, #20.
+
+- Switch on the value checks designed in Phase 2 (H1 is open upstream). Refuse new properties that look like typos of existing ones (H2).
+- **Bulk edits:** the code shows one before/after list and waits for the user's yes. Starting limits, not measured: 1 object, write if the checks pass and the request was clear; 2 to 10, preview and confirm; over 10, batches of 10, each confirmed. Objects are counted across the whole request.
+- **No swapped actions:** if the tools can't do what was asked (deleting, for example), say so and ask. Don't do something else instead.
+- **Honest replies:** the final answer is compared with the writes that really happened.
+- Dry run first; "reply yes" for anything structural; `Idempotency-Key` on every REST write; pace writes under the rate limit (about 2 per second, back off on 429).
+- MCP tools take no idempotency key, so #19 has to decide which writes go through REST and how a failed MCP write is checked before a retry.
 - Every write recorded in a trace (inputs, outputs, ids), which backs an "undo last" command.
 
 ## After Phase 4: the agent's toolbox lives in the space
+
+> Tracked in GitHub issues: #21.
 
 - **Tools as objects:** a type for agent tools (description, input schema, the program or MCP call it maps to), like the `anytype_program` / `anytype_tool` convention in Anytype's agents skill. You can see, edit and share them, and they sync to the phone.
 - **Prompts as objects:** a Prompt type holding reusable system prompts, task templates and per-space instructions, which the agent loads by name.
@@ -50,9 +92,13 @@ Updated 2026-12-18. This replaces the phase lists in `2026-12-16-ollama-harness-
 
 ## Phase 5: Cloud backends and other users
 
+> Tracked in GitHub issues: #22.
+
 - Claude and Gemini behind the model interface; the full tier is usable there. Per-user config and packaging. The memory and toolbox conventions ship as a skill any MCP client can use.
 
 ## Open questions
+
+> Tracked in GitHub issues: #7, #13.
 
 - Keep the import-zip path (`legacy/`) or delete it?
 - When anytype-cli picks up heart ≥ 0.51.16: re-probe H1, H2 and the rate limit (#3382 should make it wait up to 1 s instead of refusing at once).

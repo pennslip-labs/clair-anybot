@@ -36,6 +36,8 @@ The big news for us is still real, and partly usable today:
 
 ## Suggested next steps
 
+> Tracked in GitHub issues: #5, #9, #13.
+
 1. **Probe the bot for native MCP (10 minutes, read-only).** On the laptop:
    `curl -s -X POST http://127.0.0.1:31012/mcp/small -H "Authorization: Bearer $ANYTYPE_API_KEY" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`
    Repeat for `large`. A 404 means 0.51.9 doesn't serve it on the CLI; a tool list means we can switch now.
