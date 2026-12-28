@@ -25,4 +25,6 @@ Then disable `anytype@synced` so the two don't both load. Plugin options are sto
 To find the Ollama models that run best as the Anytype agent on your own hardware, use [clair-ollama-bench](https://github.com/pennslip-labs/clair-ollama-bench). It checks your specs, suggests models and benchmarks each one. It is developed in its own repo.
 
 ## Status
-See `notes/2026-11-25-probe-round.md` for what's verified, the hidden failures found, and the fix plan.
+The project is becoming an agent that lives in an Anytype chat and runs on a local model. The benchmarks picked `qwen3.5:4b`; building the read-only agent is next. See `notes/ROADMAP.md` for the phases and next steps.
+
+For the plugin, see `notes/2026-11-25-probe-round.md` for what's verified, the hidden failures found, and the fix plan.
