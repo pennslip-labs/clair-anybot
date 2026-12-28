@@ -8,7 +8,7 @@ A local-first AI agent for [Anytype](https://anytype.io). You message it in an A
 - **Run locally first.** The model runs through [Ollama](https://ollama.com). The default is `qwen3.5:4b`.
 - **Answer with sources.** Replies link to the Anytype objects they came from.
 - **Read before it writes.** The first version can't change anything. Writes come later, with every value checked in code and your confirmation for bulk or structural changes.
-- **Remember, with your say.** It drafts memories as objects in your space, and you keep or delete them.
+- **Remember, privately.** Memories are kept as Anytype objects in the [Direct Channel](https://doc.anytype.io/anytype/collaborate/chats/direct-channels) between you and the bot, never in the spaces it joins. Each is tagged with the space it's about. The agent drafts them, and you keep or delete them.
 - **Use cloud models if you want them.** They will plug into the same model interface as the local one.
 
 ## How it fits together
@@ -16,7 +16,8 @@ A local-first AI agent for [Anytype](https://anytype.io). You message it in an A
 Anytype chat  <-->  agent  <-->  model (Ollama first, cloud later)
                       |
                       v
-          Anytype's native MCP server  -->  your spaces
+          Anytype's native MCP server  -->  spaces the bot has joined
+                                       -->  your Direct Channel with the bot (memories)
 ```
 - **Anytype's native MCP** does the data work. It is built into Anytype and served here by an [anytype-cli](https://github.com/anyproto/anytype-cli) bot, which sees only the spaces it has joined.
 - **The agent** is what this project adds: the chat service, the model loop, memory and the checks around writes. Chat messages go through Anytype's REST API.

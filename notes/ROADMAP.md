@@ -21,7 +21,7 @@ Then Phase 3 (memory and retrieval) and Phase 4 (writes). Step 0 (cleanup) can b
 ## Direction
 
 - **Anytype's native MCP does the data work.** The bot serves `/mcp/{small,large,full}` today (anytype-cli 0.5.4, heart 0.51.9). We don't wrap it or proxy it.
-- **This project is the agent around it.** It lives in an Anytype chat, runs a model, keeps memory in the space and asks before risky writes. It is a client of native MCP plus the v2 REST API (chat streams, idempotent writes).
+- **This project is the agent around it.** It lives in an Anytype chat, runs a model, keeps memory in your Direct Channel with the bot and asks before risky writes. It is a client of native MCP plus the v2 REST API (chat streams, idempotent writes).
 - **Local AI first, cloud second.** Ollama on the laptop is the first model backend. Claude and Gemini come later, behind the same model interface.
 - **The plugin shrinks** to native MCP config plus skills (knowledge, conventions). `apply_bundle.py` and the bundle tooling stay only if the import-zip path is still wanted.
 
@@ -67,7 +67,16 @@ Then Phase 3 (memory and retrieval) and Phase 4 (writes). Step 0 (cleanup) can b
 
 > Tracked in GitHub issues: #17, #18.
 
-- Memory and Conversation summary types in the chat's space. The model proposes drafts; you keep or delete them. Pinned memories go into every prompt.
+- **Where memories live (decided 2026-12-28):** in the [Direct Channel](https://doc.anytype.io/anytype/collaborate/chats/direct-channels) between you and the bot, a private space for just the two of you. They are never created in the spaces the bot joins, so other members don't see them. This replaces "the chat's own space" in the harness plan.
+- **Memory and Conversation summary types**, both in that Direct Channel. The model proposes drafts; you keep or delete them.
+- **A Space select property on each one** says which joined space it is about, with one option per space. The agent's code sets it, not the model, and adds the option when the bot joins a space.
+- **Pinned memories** go into every prompt about the space they are tagged with.
+- **To check before building:**
+  - Anytype's docs say a Direct Channel is created when one person clicks **Connect** or **Send message**, not on joining a space. Confirm what happens with the bot, and make it a setup step if needed.
+  - Can the bot's API key list the Direct Channel and create types, properties and objects there? Not tested yet.
+  - Can a memory link to objects and messages in another space? If not, store their links as text or URLs.
+  - Space names can change or repeat, so match each option to a space id.
+- **To decide:** whether to add an "All spaces" option for general preferences, and whether a memory about one space may be used when replying in another (a privacy risk in shared spaces).
 - A local search index. The bot has no semantic search, so it is embeddings in SQLite, refreshed from the search stream. Plus a space map, a rolling chat summary and a per-request token budget.
 
 ## Phase 4: Writes from chat

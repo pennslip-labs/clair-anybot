@@ -86,6 +86,8 @@ Each phase ends with something you can use or measure, and writes stay off until
 
 ## Memory kept in Anytype
 
+> Changed 2026-12-28: memories live in the Direct Channel between you and the bot, not in the chat's own space, and each has a Space select property. See Phase 3 in `ROADMAP.md`.
+
 The harness keeps what it remembers about your conversations as objects in the chat's own space, not in a hidden database. You can see, edit and delete them, they sync to your phone, and they move to new hardware with the space.
 
 | Type | What it holds | Key properties |
