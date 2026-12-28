@@ -1,30 +1,67 @@
 # clair-anybot
-Claude plugin allowing direct access and edits to Anytype spaces.
+A local-first AI agent for [Anytype](https://anytype.io). You message it in an Anytype chat, and it answers from your spaces using a model that runs on your own machine. Cloud models (Claude, Gemini) are planned as an option after the first version works.
+
+> **In development.** The groundwork is tested, but the agent itself isn't built yet: the read-only version is next. What you can use today is the [Claude Code plugin](#the-claude-code-plugin-works-today) in this repo.
+
+## What it will do
+- **Live in Anytype.** You talk to it in a normal Anytype chat, including from your phone. Messages sent while the computer is off are answered once it's back on.
+- **Run locally first.** The model runs through [Ollama](https://ollama.com). The default is `qwen3.5:4b`.
+- **Answer with sources.** Replies link to the Anytype objects they came from.
+- **Read before it writes.** The first version can't change anything. Writes come later, with every value checked in code and your confirmation for bulk or structural changes.
+- **Remember, with your say.** It drafts memories as objects in your space, and you keep or delete them.
+- **Use cloud models if you want them.** They will plug into the same model interface as the local one.
+
+## How it fits together
+```
+Anytype chat  <-->  agent  <-->  model (Ollama first, cloud later)
+                      |
+                      v
+          Anytype's native MCP server  -->  your spaces
+```
+- **Anytype's native MCP** does the data work. It is built into Anytype and served here by an [anytype-cli](https://github.com/anyproto/anytype-cli) bot, which sees only the spaces it has joined.
+- **The agent** is what this project adds: the chat service, the model loop, memory and the checks around writes. Chat messages go through Anytype's REST API.
+- **The checks live in the agent's code**, not in the prompt, so they apply to whichever model you use.
+
+## Status
+| Phase | What | State |
+|---|---|---|
+| 1 | Test the native MCP and choose a local model | Done |
+| 2 | Read-only agent in an Anytype chat (MVP) | **Next** |
+| 3 | Memory and search | Planned |
+| 4 | Writes from chat, with checks and confirmation | Planned |
+| After 4 | Tools and prompts stored as objects in your space | Planned |
+| 5 | Cloud models, and setup for other users | Planned |
+
+In the live test, `qwen3.5:4b` passed 17 of 18 tasks. The one failure was a harmful write, which is why the MVP is read-only and writes get their own phase.
+
+[`notes/ROADMAP.md`](notes/ROADMAP.md) has the reasoning and the next steps. Open work is in [GitHub issues](https://github.com/pennslip-labs/clair-anybot/issues), with a milestone per phase.
+
+## Choosing a local model
+To find the Ollama models that run best as the agent on your own hardware, use [clair-ollama-bench](https://github.com/pennslip-labs/clair-ollama-bench). It checks your specs, suggests models and benchmarks each one.
+
+## The Claude Code plugin (works today)
+`plugins/anytype` lets Claude Code summarize Anytype spaces and create or edit objects, types and properties. It is separate from the agent and uses Claude, not a local model. The project began with it, and the plan is to slim it down to a native MCP connection plus skills.
+
+Try it for one session, from a clone of this repo:
+```
+claude --plugin-dir ./plugins/anytype
+```
+Or install it from inside Claude Code, using the path to your clone:
+```
+/plugin marketplace add /path/to/clair-anybot
+/plugin install anytype@clair-anybot
+```
+If you also have `anytype@synced` from claude.ai, disable it so the two don't both load. Plugin options are stored per install, so set the key, address and write space again.
+
+- [Plugin README](plugins/anytype/README.md): skills, requirements and limits
+- [Bot connection guide](notes/setup-bot-connection.md): using it with an anytype-cli bot
+- [Probe findings](notes/2026-11-25-probe-round.md): what's verified, known failures and proposed fixes
 
 ## Layout
 | Path | What |
 |---|---|
+| `notes/ROADMAP.md` | Direction, phases and next steps |
+| `notes/` | Setup guide, findings and background |
 | `plugins/anytype/` | The Claude Code plugin: skills, scripts, MCP config, hooks |
 | `.claude-plugin/marketplace.json` | Local marketplace for installing the plugin from this repo |
-| `notes/` | Setup guide, probe findings, proposed fixes |
-| `test-runs/` | Raw output from probe runs against a test space (no keys) |
-
-## Using the local copy instead of the claude.ai-synced one
-Try it for one session without installing:
-```
-claude --plugin-dir ~/git_repo/clair-anybot/plugins/anytype
-```
-Or install it from this repo:
-```
-/plugin marketplace add ~/git_repo/clair-anybot
-/plugin install anytype@clair-anybot
-```
-Then disable `anytype@synced` so the two don't both load. Plugin options are stored per install, so set the key, address and write space again (see `notes/setup-bot-connection.md`).
-
-## Choosing a local model for your machine
-To find the Ollama models that run best as the Anytype agent on your own hardware, use [clair-ollama-bench](https://github.com/pennslip-labs/clair-ollama-bench). It checks your specs, suggests models and benchmarks each one. It is developed in its own repo.
-
-## Status
-The project is becoming an agent that lives in an Anytype chat and runs on a local model. The benchmarks picked `qwen3.5:4b`; building the read-only agent is next. See `notes/ROADMAP.md` for the phases and next steps.
-
-For the plugin, see `notes/2026-11-25-probe-round.md` for what's verified, the hidden failures found, and the fix plan.
+| `test-runs/` | Findings and raw output from runs against a test space (no keys) |
