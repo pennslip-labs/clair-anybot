@@ -4,11 +4,12 @@ A local-first AI agent for [Anytype](https://anytype.io). You message it in an A
 > **In development.** The groundwork is tested, but the agent itself isn't built yet: the read-only version is next. What you can use today is the [Claude Code plugin](#the-claude-code-plugin-works-today) in this repo.
 
 ## What it will do
-- **Live in Anytype.** You talk to it in a normal Anytype chat, including from your phone. Messages sent while the computer is off are answered once it's back on.
+- **Live in Anytype.** You talk to it in a private Anytype chat, including from your phone. Messages sent while the computer is off are answered once it's back on.
 - **Run locally first.** The model runs through [Ollama](https://ollama.com). The default is `qwen3.5:4b`.
 - **Answer with sources.** Replies link to the Anytype objects they came from.
 - **Read before it writes.** The first version can't change anything. Writes come later, with every value checked in code and your confirmation for bulk or structural changes.
 - **Remember, privately.** Memories are kept as Anytype objects in the [Direct Channel](https://doc.anytype.io/anytype/collaborate/chats/direct-channels) between you and the bot, never in the spaces it joins. Each is tagged with where it applies: one space, a group of spaces such as Work or Friends, or all of them. The agent drafts them, and you keep or delete them.
+- **Answer only you.** Other people in a shared space can't use your agent or see your chats with it. A shared agent, running on an always-on server for a group, may come later as an opt-in.
 - **Keep spaces separate.** What it knows about one space isn't used in another unless you allow it. Before it uses private information from a space, its code checks that the person asking is an editor, admin or owner there.
 - **Use cloud models if you want them.** They will plug into the same model interface as the local one.
 
@@ -32,7 +33,7 @@ Anytype chat  <-->  agent  <-->  model (Ollama first, cloud later)
 | 3 | Memory and search | Planned |
 | 4 | Writes from chat, with checks and confirmation | Planned |
 | After 4 | Tools and prompts stored as objects in your space | Planned |
-| 5 | Cloud models, and setup for other users | Planned |
+| 5 | Cloud models, setup for other users, and possibly a shared agent | Planned |
 
 In the live test, `qwen3.5:4b` passed 17 of 18 tasks. The one failure was a harmful write, which is why the MVP is read-only and writes get their own phase.
 
