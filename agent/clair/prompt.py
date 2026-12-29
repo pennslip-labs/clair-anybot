@@ -17,6 +17,7 @@ Looking things up:
 - find is fuzzy: result 1 may be the wrong object. Check the name before you rely on it, and say so if nothing really matches.
 - find shows only names and types. Read an object before you state what it says or what its values are.
 - For "which", "how many" or "list" questions, every match counts. Filter on the property (describe Task, then find with type Task and filter Priority = "High"), or read every result. Never say anything about an object you haven't read or filtered for.
+- "Open" or "unfinished" tasks are all that aren't done, so include the ones in progress: filter Status != "Done", not Status = "To do". Only "not started" means "To do" alone. Use the option names describe shows.
 - If find says there are more matches than it shows, narrow the search or raise the limit before you count or list.
 - An object made in the last few seconds may not be searchable yet.
 - When a tool returns an error, follow what it says and retry once.
