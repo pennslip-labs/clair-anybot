@@ -1,22 +1,22 @@
 # clair-anybot roadmap: the Anytype agent
 
-Updated 2026-12-28. This replaces the phase lists in `2026-12-16-ollama-harness-plan.md` and the next steps in `2026-12-17-anytype-058-impact.md`. Those notes still hold useful background (model choices, context levers, risks).
+Updated 2026-12-29. This replaces the phase lists in `2026-12-16-ollama-harness-plan.md` and the next steps in `2026-12-17-anytype-058-impact.md`. Those notes still hold useful background (model choices, context levers, risks).
 
 > Open work is tracked in [GitHub issues](https://github.com/pennslip-labs/clair-anybot/issues), with a milestone per phase, since 2026-12-22. This file holds the direction and the reasons.
 
-## Where we are (2026-12-28)
+## Where we are (2026-12-29)
 
-**Phase 1 is done. Phase 2, building the agent, is next.** A local model can work with Anytype through the native MCP: in the live test `qwen3.5:4b` passed 17 of 18 tasks. Its one failure was a harmful write, so the agent's own code has to guard every write (Phase 4).
+**Phase 1 is done. Phase 2, building the agent, is under way:** the model loop and the terminal command are in [`agent/`](../agent/README.md); the live check on the bot and the chat service are left. A local model can work with Anytype through the native MCP: in the live test `qwen3.5:4b` passed 17 of 18 tasks. Its one failure was a harmful write, so the agent's own code has to guard every write (Phase 4).
 
 ### Next steps, in order
 
-1. **Model interface** (#15): the Ollama backend and the rule that the user always gets a reply. *Done when* offline tests with a scripted fake model cover an empty answer, an HTTP 500 and a model that never answers.
-2. **Knowledge base, read tools and prompt** (#16): the MCP client with only the four read tools, joined to step 1 as a terminal command that answers one question. *Done when* `qwen3.5:4b` answers questions about the test space correctly, naming the objects it used, and any write call is refused by the code.
+1. **Model interface** (#15), built 2026-12-29: the Ollama backend and the rule that the user always gets a reply. *Done when* offline tests with a scripted fake model cover an empty answer, an HTTP 500 and a model that never answers.
+2. **Knowledge base, read tools and prompt** (#16), built 2026-12-29, **not yet run against the real bot**: the MCP client with only the four read tools, joined to step 1 as a terminal command that answers one question. *Done when* `qwen3.5:4b` answers questions about the test space correctly, naming the objects it used, and any write call is refused by the code.
 3. **Chat service** (#14): the same loop behind the chat in your Direct Channel with the bot, with the checkpoint and queue. It answers only the owner. First check that the bot's API key can read and post there and that message authors can be identified (see "Access and privacy"). *Done when* the Phase 2 goal below is met.
 
 Then Phase 3 (memory and retrieval) and Phase 4 (writes). Step 0 (cleanup) can be done alongside; it doesn't block the agent.
 
-**To settle before step 1** (proposed, not decided): write it in Python with the standard library only, in a new `agent/` folder in this repo, starting from the benchmark's tested loop and MCP client (`clairbench/agent.py`, `ollama.py`, `live.py`).
+**How it's built:** Python with the standard library only, in `agent/`, starting from the benchmark's loop and MCP client. The write path is designed in [`agent/README.md`](../agent/README.md#write-path-designed-not-built).
 
 ## Direction
 

@@ -2,10 +2,11 @@
 
 Development repo for the `anytype` Claude Code plugin (`plugins/anytype`), which reads and writes Anytype spaces through the Anytype API, here served by an anytype-cli bot.
 
+- `agent/`: **the agent** (Phase 2, read-only). Python standard library only. Tests: `cd agent && python3 -m unittest`. How it works and the write-path design: `agent/README.md`.
 - `plugins/anytype/`: the plugin. It was imported unmodified from the claude.ai-synced copy (v0.5.1) in the first commit, so `git diff 9c8b442` shows every local change.
 - `.claude-plugin/marketplace.json`: local marketplace, so the plugin can be installed from this repo as `anytype@clair-anybot`.
 - `notes/`: setup notes and probe findings. Start with `notes/2026-11-25-probe-round.md` for the open bugs and proposed fixes.
-- `notes/ROADMAP.md`: **current direction and phases.** The project is the Anytype agent (local AI first, cloud second) built on Anytype's native MCP. Phase 1 is done, including the model benchmarks (1c). Next: Phase 2, building the read-only agent; the ordered steps are at the top of the file.
+- `notes/ROADMAP.md`: **current direction and phases.** The project is the Anytype agent (local AI first, cloud second) built on Anytype's native MCP. Phase 1 is done, including the model benchmarks (1c). Phase 2, the read-only agent, is under way; the ordered steps are at the top of the file.
 - Model benchmark (Phase 1c): developed in the separate repo `../clair-ollama-bench` (github.com/pennslip-labs/clair-ollama-bench). Don't add benchmark code here. Default model since the live test of 2026-12-26: `qwen3.5:4b`, thinking on.
 - `notes/2026-12-18-agents-skill-review.md`: what to borrow from anyproto/anytype-agents-skill.
 - `notes/2026-12-16-ollama-harness-plan.md`: earlier harness plan, replaced by the roadmap. Still useful for model, context and risk background.

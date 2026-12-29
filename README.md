@@ -3,7 +3,7 @@ A local-first AI agent for [Anytype](https://anytype.io). You message it in an A
 
 **CLAIR** stands for **C**onduit for **L**inked **A**utonomous **I**ntelligence **R**esponse: it's the link between your Anytype spaces and the AI model that answers you.
 
-> **In development.** The groundwork is tested, but the agent itself isn't built yet: the read-only version is next. What you can use today is the [Claude Code plugin](#the-claude-code-plugin-works-today) in this repo.
+> **In development.** The read-only agent can answer a question [from the terminal](agent/README.md); the Anytype chat comes next. The [Claude Code plugin](#the-claude-code-plugin-works-today) in this repo works today.
 
 ## What it will do
 - **Live in Anytype.** You talk to it in a private Anytype chat, including from your phone. Messages sent while the computer is off are answered once it's back on.
@@ -31,7 +31,7 @@ Anytype chat  <-->  agent  <-->  model (Ollama first, cloud later)
 | Phase | What | State |
 |---|---|---|
 | 1 | Test the native MCP and choose a local model | Done |
-| 2 | Read-only agent in an Anytype chat (MVP) | **Next** |
+| 2 | Read-only agent in an Anytype chat (MVP) | **In progress**: works from the terminal, chat is next |
 | 3 | Memory and search | Planned |
 | 4 | Writes from chat, with checks and confirmation | Planned |
 | After 4 | Tools and prompts stored as objects in your space, and optional shared memories | Planned |
@@ -65,6 +65,7 @@ If you also have `anytype@synced` from claude.ai, disable it so the two don't bo
 ## Layout
 | Path | What |
 |---|---|
+| `agent/` | The agent: model loop, read tools, terminal command |
 | `notes/ROADMAP.md` | Direction, phases and next steps |
 | `notes/` | Setup guide, findings and background |
 | `plugins/anytype/` | The Claude Code plugin: skills, scripts, MCP config, hooks |

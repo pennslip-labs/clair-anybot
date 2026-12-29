@@ -1,0 +1,134 @@
+import unittest
+
+from clair.knowledge import KnowledgeError
+from clair.loop import ASK_AGAIN, LAST_STEP, NO_LOOKUP_NOTE, NO_TOOLS, READ_ONLY_NOTE, answer
+from clair.model import ModelError, ModelReply, ToolCall
+
+from .fakes import SMALL_TIER, FakeKB, FakeModel, calls, says
+
+HTTP_500 = ModelError("Ollama answered HTTP 500", "failed")
+
+
+def last_message(model, request=-1):
+    return model.requests[request]["messages"][-1]["content"]
+
+
+class AnswerTest(unittest.TestCase):
+    def test_looks_up_then_answers(self):
+        model = FakeModel(calls("find", space="abc", query="passport"), calls("read", object="1"), says("Due in January (Renew passport)."))
+        kb = FakeKB({"find": "1. Renew passport (Task)\n1 matches", "read": '{"due": "2027-01-15"}'})
+        turn = answer(model, kb, "When is my passport due?")
+        self.assertEqual((turn.reply, turn.by_model), ("Due in January (Renew passport).", True))
+        self.assertEqual(kb.received, [("find", {"space": "abc", "query": "passport"}), ("read", {"object": "1"})])
+        self.assertEqual(last_message(model), '{"due": "2027-01-15"}')
+
+    def test_tool_error_goes_back_to_the_model(self):
+        model = FakeModel(calls("find", space="Home"), says("ok"))
+        answer(model, FakeKB({"find": ('space "Home" not found', True)}), "q")
+        self.assertEqual(last_message(model), 'space "Home" not found')
+
+
+class AlwaysRepliesTest(unittest.TestCase):
+    def assert_code_reply(self, turn, *parts):
+        self.assertFalse(turn.by_model)
+        self.assertTrue(turn.problem)
+        for part in (*parts, "Nothing in Anytype was changed"):
+            self.assertIn(part, turn.reply)
+
+    def test_empty_answer_is_asked_again_once(self):
+        model = FakeModel(ModelReply(thinking="the answer is 4"), says("4"))
+        turn = answer(model, FakeKB(), "q")
+        self.assertEqual((turn.reply, turn.by_model), ("4", True))
+        self.assertEqual(last_message(model), ASK_AGAIN)
+
+    def test_empty_twice_gets_a_reply_from_the_code_without_the_thinking(self):
+        model = FakeModel(calls("find", space="a", query="tax"), calls("read", object="1"), ModelReply(thinking="SECRET"))
+        turn = answer(model, FakeKB(), "q")
+        self.assert_code_reply(turn, 'searched for "tax"', "opened 1 object")
+        self.assertNotIn("SECRET", turn.reply)
+        self.assertEqual(len(model.requests), 4)
+
+    def test_tool_call_written_as_text_is_not_an_answer(self):
+        for text in ('{"name": "find", "arguments": {}}', '```json\n[{"name": "find"}]\n```', "<tool_call>find</tool_call>"):
+            with self.subTest(text):
+                self.assertEqual(answer(FakeModel(says(text), says("fine")), FakeKB(), "q").reply, "fine")
+
+    def test_http_500_then_answers_without_tools(self):
+        model = FakeModel(calls("find", space="a", query="x"), HTTP_500, says("Found x."))
+        turn = answer(model, FakeKB({"find": "1. x (Page)"}), "q")
+        self.assertEqual((turn.reply, turn.by_model), ("Found x.", True))
+        self.assertIsNone(model.requests[-1]["tools"])
+        self.assertEqual(last_message(model), NO_TOOLS)
+
+    def test_http_500_before_any_lookup_marks_the_answer(self):
+        turn = answer(FakeModel(HTTP_500, says("Your passport is due in May.")), FakeKB(), "q")
+        self.assertIn(NO_LOOKUP_NOTE, turn.reply)
+
+    def test_http_500_every_time_does_not_loop(self):
+        model = FakeModel(HTTP_500)
+        self.assert_code_reply(answer(model, FakeKB(), "q"), "the model failed")
+        self.assertEqual(len(model.requests), 2)
+
+    def test_model_that_never_responds(self):
+        model = FakeModel(ModelError("no response", "timeout"))
+        self.assert_code_reply(answer(model, FakeKB(), "q"), "took too long")
+        self.assertEqual(len(model.requests), 1)
+
+    def test_time_limit_covers_the_whole_question(self):
+        model = FakeModel(says("too late"))
+        self.assert_code_reply(answer(model, FakeKB(), "q", time_limit=0), "took too long")
+        self.assertEqual(model.requests, [])
+
+    def test_model_that_only_calls_tools(self):
+        model = FakeModel(calls("find", space="a", query="x"))
+        self.assert_code_reply(answer(model, FakeKB(), "q", max_steps=5), "without answering")
+        self.assertEqual(len(model.requests), 5)
+        self.assertEqual(last_message(model), LAST_STEP)
+
+    def test_anytype_fails_midway(self):
+        turn = answer(FakeModel(calls("spaces")), FakeKB({"spaces": KnowledgeError("HTTP 500")}), "q")
+        self.assert_code_reply(turn, "can't reach Anytype")
+
+
+class GateTest(unittest.TestCase):
+    def test_model_is_offered_only_the_read_tools(self):
+        model = FakeModel(says("hi"))
+        answer(model, FakeKB(), "q")
+        self.assertEqual([t["name"] for t in model.requests[0]["tools"]], ["spaces", "find", "read", "describe"])
+
+    def test_every_write_tool_is_refused_and_never_sent(self):
+        writes = [t["name"] for t in SMALL_TIER if t["name"] not in ("spaces", "find", "read", "describe")]
+        self.assertEqual(writes, ["create", "set_properties", "add_blocks", "edit_text"])
+        for name in [*writes, "delete_object", "SET_PROPERTIES", ""]:
+            with self.subTest(name):
+                kb = FakeKB()
+                turn = answer(FakeModel(calls(name, object="1"), says("Done, I changed it!")), kb, "q")
+                self.assertEqual(kb.received, [])
+                self.assertTrue(turn.calls[0].refused)
+                self.assertIn(READ_ONLY_NOTE, turn.reply)
+
+    def test_a_read_tool_the_server_no_longer_marks_read_only_is_not_used(self):
+        tools = [{**t, "annotations": {}} if t["name"] == "find" else t for t in SMALL_TIER]
+        model = FakeModel(says("hi"))
+        turn = answer(model, FakeKB(tools=tools), "q")
+        self.assertIn("find", turn.problem)
+        self.assertEqual(model.requests, [])
+
+    def test_arguments_that_are_not_an_object(self):
+        kb = FakeKB()
+        model = FakeModel(ModelReply(tool_calls=[ToolCall("find", "{oops")]), says("ok"))
+        turn = answer(model, kb, "q")
+        self.assertEqual((kb.received, turn.reply), ([], "ok"))
+
+
+class ResultBudgetTest(unittest.TestCase):
+    def test_long_results_are_cut_and_say_so(self):
+        model = FakeModel(calls("read", object="1"), calls("read", object="2"), calls("read", object="3"), says("ok"))
+        answer(model, FakeKB({"read": "x" * 100_000}), "q")
+        results = [m["content"] for m in model.requests[-1]["messages"] if m["role"] == "tool"]
+        self.assertTrue(all("cut here" in r for r in results))
+        self.assertLess(sum(map(len, results)), 8192 * 3)
+
+
+if __name__ == "__main__":
+    unittest.main()
