@@ -27,7 +27,7 @@ TOOLS = [
              "type": "object", "required": ["property", "condition"], "properties": {
                  "property": {"type": "string", "description": "a property name, e.g. Status"},
                  "condition": {"type": "string", "enum": CONDITIONS},
-                 "value": {"description": "option name, text, number, true/false, or a date (2026-12-31, today, +7d). A list means any of them.",
+                 "value": {"description": "option name, text, number, true/false, or a date (2026-12-31, March 2027, today, +7d). A list means any of them.",
                            "type": ["string", "number", "boolean", "array"], "items": {"type": ["string", "number"]}}}}},
          "words": {"type": "string", "description": "words written in the object, e.g. passport"},
          "space": {"type": "string", "description": "a space name, only if the user named one"}}}},

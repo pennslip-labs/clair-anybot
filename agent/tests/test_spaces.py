@@ -4,7 +4,8 @@ import datetime
 import unittest
 
 from clair.anytype import Refused
-from clair.names import as_date, match
+from clair.names import as_date, as_period, match
+from clair.prompt import system_prompt
 from clair.spaces import AnytypeSpaces
 
 from .fakes import FakeAnytype, home_data
@@ -95,6 +96,10 @@ class SpacesTest(unittest.TestCase):
     def test_formats(self):
         self.assertEqual(self.names(type="Book", where=[where("Rating", "more than", 3)]), ["Dune"])  # and "abc" in a number doesn't break it
         self.assertEqual(self.names(type="Task", where=[where("Due date", "less than", "2027-02-01")]), ["Renew passport"])
+        for condition, value, hits in [("less than", "March 2027", 1), ("is", "January 2027", 1), ("is", "2027", 1), ("is not", "Jan 2027", 3),
+                                       ("more than", "2027-01", 0), ("at most", "January 2027", 1), ("less than", "January 2027", 0)]:
+            with self.subTest(condition=condition, value=value):
+                self.assertEqual(len(self.names(type="Task", where=[where("Due date", condition, value)])), hits)
         self.assertEqual(self.names(type="Task", where=[where("Billed", "is", False)], space="My Home"), ["Renew passport", "Order seeds", "Paint shed"])
         self.assertEqual(self.names(type="Task", where=[where("Project", "is", "garden plan")]), ["Fix bike"])
         self.assertEqual(self.names(where=[where("Author", "contains", "herbert")], space="My Home"), ["Dune"])
@@ -149,6 +154,21 @@ class NamesTest(unittest.TestCase):
         midnight = datetime.datetime(2026, 12, 19).astimezone().astimezone(datetime.timezone.utc)
         self.assertEqual(as_date(midnight.strftime("%Y-%m-%dT%H:%M:%SZ")), datetime.date(2026, 12, 19))
         self.assertIsNone(as_date("whenever"))
+
+    def test_periods(self):
+        day = datetime.date
+        self.assertEqual(as_period("Feb 2028"), (day(2028, 2, 1), day(2028, 2, 29)))
+        self.assertEqual(as_period("December 2027"), (day(2027, 12, 1), day(2027, 12, 31)))
+        first, last = as_period("march")
+        self.assertEqual(first.month, 3)
+        self.assertGreaterEqual(last, datetime.date.today())
+        for wrong in ("Ma", "2027-13", "someday", "12345678"):
+            self.assertIsNone(as_period(wrong), wrong)
+
+    def test_the_prompt_says_which_year_a_month_means(self):
+        self.assertIn("January means January 2027", system_prompt("{x}", datetime.date(2026, 12, 29)))
+        self.assertIn("July means July 2027", system_prompt("", datetime.date(2027, 6, 1)))
+        self.assertTrue(system_prompt("{x}").endswith("{x}"))
 
 
 if __name__ == "__main__":

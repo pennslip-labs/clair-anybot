@@ -86,9 +86,36 @@ def as_date(value):
     return stamp.astimezone().date() if stamp.tzinfo else stamp.date()
 
 
+_MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"]
+
+
+def as_period(value):
+    """(first day, last day) of a day, a month ("March 2027", "2027-03") or a year, or None.
+    A month without a year is the next one, counting the current month."""
+    day = as_date(value) if not re.fullmatch(r"\d{4}|\d{6}|\d{8}", str(value).strip()) else None
+    if day:
+        return day, day
+    text, today = str(value).strip().lower(), datetime.date.today()
+    if re.fullmatch(r"[12]\d{3}", text):
+        return datetime.date(int(text), 1, 1), datetime.date(int(text), 12, 31)
+    numeric, named = re.fullmatch(r"([12]\d{3})-(\d{1,2})", text), re.fullmatch(r"([a-z]{3,})\.?(?:,? ([12]\d{3}))?", text)
+    if numeric:
+        year, month = int(numeric[1]), int(numeric[2])
+    elif named and sum(m.startswith(named[1]) for m in _MONTHS) == 1:
+        month = next(i for i, m in enumerate(_MONTHS, 1) if m.startswith(named[1]))
+        year = int(named[2]) if named[2] else today.year + (month < today.month)
+    else:
+        return None
+    if not 1 <= month <= 12:
+        return None
+    following = datetime.date(year + month // 12, month % 12 + 1, 1)
+    return datetime.date(year, month, 1), following - datetime.timedelta(days=1)
+
+
 _PARSERS = {"number": (as_number, "a number"), "checkbox": (as_bool, "true or false"),
-            "date": (as_date, "a date like 2026-12-31, today, tomorrow or +7d")}
-_ORDER = {"more than": lambda a, b: a > b, "less than": lambda a, b: a < b, "at least": lambda a, b: a >= b, "at most": lambda a, b: a <= b}
+            "date": (as_date, "a date like 2026-12-31, March 2027, today, tomorrow or +7d")}
+# Each wanted value is a (first, last) range; for a plain number or day the two are the same.
+_ORDER = {"more than": lambda a, w: a > w[1], "less than": lambda a, w: a < w[0], "at least": lambda a, w: a >= w[0], "at most": lambda a, w: a <= w[1]}
 
 
 class Test:
@@ -107,9 +134,10 @@ class Test:
         for v in as_list(value):
             if fmt in _PARSERS:
                 parse, expected = _PARSERS[fmt]
-                want = parse(v)
+                want = as_period(v) if fmt == "date" else parse(v)
                 if want is None:
                     raise BadInput(f'"{label}" is a {fmt} property: "{v}" isn\'t {expected}')
+                want = want if fmt == "date" else (want, want)
             elif options is not None and self.op != "contains":
                 option = match(v, options, cutoff=0.85)
                 if option is None:
@@ -135,8 +163,9 @@ class Test:
 
     def _equal(self, stored):
         if self.fmt == "checkbox":
-            return bool(as_bool(stored)) in self.wanted  # never ticked is stored as nothing
+            return (bool(as_bool(stored)),) * 2 in self.wanted  # never ticked is stored as nothing
         if self.fmt in _PARSERS:
-            return _PARSERS[self.fmt][0](stored) in self.wanted
+            have = _PARSERS[self.fmt][0](stored)
+            return have is not None and any(first <= have <= last for first, last in self.wanted)
         clean = norm if self.fmt in ("select", "multi_select") else lambda s: str(s).casefold().strip()
         return any(clean(s) in self.wanted for s in as_list(stored))
