@@ -1,26 +1,41 @@
-"""Anytype as the knowledge base: a client for the native MCP server's small tier.
+"""A read-only client for Anytype's native MCP server.
 
-One AnytypeMCP is one MCP session. Use one per conversation, because the numbers `find` gives
-its results belong to the session, and close it: the server limits sessions per API key.
+It uses the full tier (one tool per API operation, plain JSON answers). The model never sees
+these tools: spaces.py calls them and gives the model two simple ones instead.
 """
 import http.client
 import json
 import urllib.error
 
-from .web import send
 from .knowledge import KnowledgeError
+from .web import send
 
 DEFAULT_URL = "http://127.0.0.1:31012"  # the anytype-cli bot; the desktop app's 31009 refuses a bot key
+
+# The only operations this client will send, whoever asks.
+READS = ("list_spaces", "list_types", "get_type", "list_properties", "list_property_options", "list_members",
+         "search_space", "get_object")
+
+
+class Refused(Exception):
+    """Anytype refused one request (e.g. a space that is still loading). Others may still work."""
 
 
 class AnytypeMCP:
     def __init__(self, key, url=None, timeout=60):
-        self.url = (url or DEFAULT_URL).rstrip("/") + "/mcp/small"
+        self.url = (url or DEFAULT_URL).rstrip("/") + "/mcp/full"
         self.timeout, self._key, self._session, self._id = timeout, key, None, 0
         self._rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
-                                 "clientInfo": {"name": "clair", "version": "0.1"}})
+                                 "clientInfo": {"name": "clair", "version": "0.2"}})
         try:
             self._post({"jsonrpc": "2.0", "method": "notifications/initialized"})
+            # On our list *and* marked read-only by the server, so an update that changes what an
+            # operation does can't open a way to write.
+            offered = self._rpc("tools/list", {}).get("tools") or []
+            self._allowed = {t["name"] for t in offered if t["name"] in READS and (t.get("annotations") or {}).get("readOnlyHint") is True}
+            missing = set(READS) - self._allowed
+            if missing:
+                raise KnowledgeError(f"Anytype doesn't offer these as read-only operations: {', '.join(sorted(missing))}")
         except KnowledgeError:
             self.close()
             raise
@@ -31,17 +46,32 @@ class AnytypeMCP:
     def __exit__(self, *exc):
         self.close()
 
-    def tools(self):
-        return self._rpc("tools/list", {}).get("tools") or []
-
-    def call(self, name, arguments):
-        # `spaces` lists "Name — id", and models sometimes pass that whole line as the space.
-        space = arguments.get("space")
-        if isinstance(space, str) and " — " in space:
-            arguments = {**arguments, "space": space.rpartition(" — ")[2].strip()}
-        result = self._rpc("tools/call", {"name": name, "arguments": arguments})
+    def get(self, operation, **arguments):
+        """The JSON answer of one read. Raises Refused, or KnowledgeError if Anytype can't be used."""
+        if operation not in self._allowed:
+            raise KnowledgeError(f"{operation} is not a read operation")
+        result = self._rpc("tools/call", {"name": operation, "arguments": arguments})
         text = "\n".join(c.get("text", "") for c in result.get("content") or [] if isinstance(c, dict))
-        return text, bool(result.get("isError"))
+        if result.get("isError"):
+            raise Refused(f"{operation}: {text[:300]}")
+        try:
+            answer = json.loads(text)
+        except json.JSONDecodeError:
+            answer = None
+        if not isinstance(answer, dict):
+            raise Refused(f"{operation}: the answer isn't a JSON object: {text[:200]!r}")
+        return answer
+
+    def rows(self, operation, most=2000, **arguments):
+        """(rows, complete) of a list or search, following its pages up to `most` rows."""
+        rows = []
+        while len(rows) < most:
+            page = self.get(operation, limit=100, offset=len(rows), **arguments)
+            got = [r for r in page.get("data") or [] if isinstance(r, dict)]
+            rows += got
+            if not got or not page.get("has_more", len(got) == 100):
+                return rows, True
+        return rows, False
 
     def close(self):
         if self._session:
@@ -80,7 +110,7 @@ class AnytypeMCP:
         except (IndexError, json.JSONDecodeError):
             raise KnowledgeError(f"Anytype's answer to {method} isn't JSON: {raw[:200]!r}")
         if "error" in answer:
-            if method == "tools/call":  # e.g. bad arguments: the model can fix that
+            if method == "tools/call":
                 return {"content": [{"text": json.dumps(answer["error"])}], "isError": True}
             raise KnowledgeError(f"Anytype refused {method}: {json.dumps(answer['error'])[:300]}")
         return answer.get("result") or {}

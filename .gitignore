@@ -8,3 +8,5 @@ anytype-probe-runs/
 # Local secrets, never commit
 .env
 *.key
+# Records from `clair ask --record`: they hold content from your spaces
+*.jsonl

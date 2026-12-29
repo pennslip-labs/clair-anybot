@@ -1,10 +1,11 @@
 """The agent loop: one question in, always one reply out."""
+import datetime
 import json
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 
-from .knowledge import READ_TOOLS, KnowledgeError, ToolGate
+from .knowledge import KnowledgeError, ToolGate
 from .model import ModelError
 from .prompt import system_prompt
 
@@ -18,7 +19,7 @@ NO_TOOLS = ("(The tools stopped working. Reply to me now in plain language using
 READ_ONLY_NOTE = "(Nothing was changed: I can only read your spaces for now.)"
 NO_LOOKUP_NOTE = "(I couldn't look anything up in Anytype for this reply, so don't rely on it.)"
 
-RESERVED_TOKENS = 3500  # system prompt, tools, question, thinking and answer
+RESERVED_TOKENS = 2500  # tools, question, thinking and answer
 CHARS_PER_TOKEN = 3  # low on purpose: object JSON takes more tokens than prose
 
 
@@ -29,15 +30,26 @@ class Call:
     result: str
     error: bool
     refused: bool = False
+    seconds: float = 0
 
 
 @dataclass
 class Turn:
     """What happened for one question."""
+    question: str
+    model: str
+    started: str = field(default_factory=lambda: datetime.datetime.now().astimezone().isoformat(timespec="seconds"))
+    seconds: float = 0
+    system_prompt: str = ""
     reply: str = ""
     by_model: bool = False  # False: the code wrote the reply because the model didn't
     calls: list[Call] = field(default_factory=list)
     problem: str = ""  # why the model didn't answer, for the log
+    model_seconds: list[float] = field(default_factory=list)  # per response
+
+    def record(self):
+        """Everything about the turn as plain data, for the record. The user is shown only `reply`."""
+        return asdict(self)
 
 
 def _is_answer(text):
@@ -48,12 +60,11 @@ def _is_answer(text):
 def _fallback(turn, reason):
     """A reply written by the code, from its own record of the turn."""
     good = [c for c in turn.calls if not c.error]
-    searches = [str(c.arguments.get("query") or c.arguments.get("type") or c.arguments.get("filter") or "everything")
-                for c in good if c.name == "find"]
+    searches = [str(c.arguments.get("words") or c.arguments.get("type") or "everything") for c in good if c.name == "search"]
     did = []
     if searches:
         did.append("searched for " + ", ".join(f'"{s}"' for s in dict.fromkeys(searches)))
-    reads = sum(c.name == "read" for c in good)
+    reads = sum(c.name == "open" for c in good)
     if reads:
         did.append(f"opened {reads} object{'s' if reads > 1 else ''}")
     return (f"I couldn't finish an answer: {reason}. "
@@ -64,9 +75,9 @@ def _fallback(turn, reason):
 class _ResultBudget:
     """Keeps tool results inside the model's context. Past it, Ollama silently drops the oldest messages."""
 
-    def __init__(self, context_tokens):
-        self.left = max(context_tokens - RESERVED_TOKENS, 1000) * CHARS_PER_TOKEN
-        self.per_result = self.left // 2
+    def __init__(self, context_tokens, prompt):
+        self.left = max((context_tokens - RESERVED_TOKENS) * CHARS_PER_TOKEN - len(prompt), 3000)
+        self.per_result = self.left * 2 // 3
 
     def fit(self, text):
         room = min(self.per_result, self.left)
@@ -79,9 +90,9 @@ class _ResultBudget:
 def answer(model, kb, question, max_steps=MAX_STEPS, time_limit=TIME_LIMIT, on_call=None):
     """Answer one question. Returns a Turn whose `reply` is never empty; model and knowledge-base
     failures become a reply, not an exception. on_call(Call) is told about each tool call."""
-    turn = Turn()
+    turn, start = Turn(question, model.name), time.monotonic()
     try:
-        text = _run(model, kb, question, turn, max_steps, time.monotonic() + time_limit, on_call)
+        text = _run(model, kb, question, turn, max_steps, start + time_limit, on_call)
     except ModelError as e:
         turn.problem = str(e)
         reason = {"timeout": "the model took too long", "failed": "the model failed on this question"}.get(
@@ -96,33 +107,36 @@ def answer(model, kb, question, max_steps=MAX_STEPS, time_limit=TIME_LIMIT, on_c
             turn.problem = reason = "the model gave an empty reply"
     turn.by_model = bool(text)
     turn.reply = text or _fallback(turn, reason)
-    if turn.by_model and any(c.refused and c.name not in READ_TOOLS for c in turn.calls):
+    if turn.by_model and any(c.refused for c in turn.calls):
         turn.reply += "\n\n" + READ_ONLY_NOTE
+    turn.seconds = round(time.monotonic() - start, 1)
     return turn
 
 
 def _run(model, kb, question, turn, max_steps, deadline, on_call):
     """The model's answer, "" if it stayed empty, or None if it ran out of steps."""
     gate = ToolGate(kb)
-    tools, budget, asked_again = gate.tools, _ResultBudget(model.context_tokens), False
-    messages = [{"role": "system", "content": system_prompt()}, {"role": "user", "content": question}]
+    turn.system_prompt = system_prompt(kb.overview())
+    tools, budget, asked_again = gate.tools, _ResultBudget(model.context_tokens, turn.system_prompt), False
+    messages = [{"role": "system", "content": turn.system_prompt}, {"role": "user", "content": question}]
     for step in range(1, max_steps + 1):
         if step == max_steps and step > 1:
             # The tools stay in the request: taking them out makes the model reread the whole prompt.
             messages.append({"role": "user", "content": LAST_STEP})
         try:
-            reply = _chat(model, messages, tools, deadline)
+            reply = _chat(turn, model, messages, tools, deadline)
         except ModelError as e:
             if e.kind != "failed" or tools is None:
                 raise
             tools = None  # for the rest of the turn
             messages.append({"role": "user", "content": NO_TOOLS})
-            reply = _chat(model, messages, tools, deadline)
+            reply = _chat(turn, model, messages, tools, deadline)
         if reply.tool_calls and tools is not None:
             messages.append({"role": "assistant", "content": reply.text, "tool_calls": reply.tool_calls})
             for tc in reply.tool_calls:
+                began = time.monotonic()
                 result, error = gate.call(tc.name, tc.arguments)
-                call = Call(tc.name, tc.arguments, result, error, refused=not gate.allows(tc.name))
+                call = Call(tc.name, tc.arguments, result, error, not gate.allows(tc.name), round(time.monotonic() - began, 2))
                 turn.calls.append(call)
                 if on_call:
                     on_call(call)
@@ -139,11 +153,15 @@ def _run(model, kb, question, turn, max_steps, deadline, on_call):
     return None
 
 
-def _chat(model, messages, tools, deadline):
+def _chat(turn, model, messages, tools, deadline):
     remaining = deadline - time.monotonic()
     if remaining <= 0:
         raise ModelError("the time limit for this question ran out", "timeout")
-    return model.chat(messages, tools, remaining)
+    began = time.monotonic()
+    try:
+        return model.chat(messages, tools, remaining)
+    finally:
+        turn.model_seconds.append(round(time.monotonic() - began, 1))
 
 
 def describe_call(call):

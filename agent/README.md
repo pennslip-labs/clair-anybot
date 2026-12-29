@@ -14,7 +14,13 @@ python3 -m clair check            # can the model and the bot be used?
 python3 -m clair ask "When is my passport due?"
 ```
 
-The answer goes to stdout, and the lookups to stderr (`--quiet` hides them). The exit code is 0 when the model answered, 1 when it didn't and 2 when the command was called wrongly.
+`check` also prints what the model is told about your spaces, so look there first when an answer is wrong.
+
+`ask` shows only the answer. While testing, add (after `ask`):
+- `--verbose` to see each lookup and how long each model response took
+- `--record FILE` to add the full prompt, lookups, results and reply to a file, one JSON line per question. It holds content from your spaces, so don't commit it.
+
+The exit code is 0 when the model answered, 1 when it didn't and 2 when the command was called wrongly.
 
 | Setting | Default |
 |---|---|
@@ -37,10 +43,25 @@ Offline: a scripted fake model, and fake Ollama and Anytype servers. No key need
 | `clair/model.py` | The model interface: `prepare`, `chat`, and the errors the loop understands |
 | `clair/ollama.py` | The Ollama backend |
 | `clair/knowledge.py` | The knowledge-base interface, and `ToolGate`, which every tool call goes through |
-| `clair/anytype.py` | Anytype's native MCP (small tier) as the knowledge base. One session per conversation, closed at the end |
+| `clair/spaces.py` | Anytype as the knowledge base: the overview and the two tools, `search` and `open` |
+| `clair/names.py` | Matching the names, values and dates a model writes to what exists |
+| `clair/anytype.py` | A read-only client for Anytype's native MCP (full tier). Only the code uses it |
 | `clair/loop.py` | One question in, always one reply out |
 | `clair/prompt.py` | The system prompt |
 | `clair/__main__.py` | The terminal commands |
+
+### The code gets the names and formats right, not the model
+With the small MCP tier the model had to list spaces, describe types and write filter strings itself. Each mistake cost another slow model step. Now:
+
+1. **Before the model starts,** the code reads the spaces, their types, and each type's properties and options, and puts them in the prompt. Types without objects are left out.
+2. **The model says what it wants in plain names,** with two tools:
+   - `search`: a type, conditions (`Status` `is not` `Done`), words, a space. All optional.
+   - `open`: the number of a search result, to read its text.
+3. **The code does the rest:** it matches names by spelling variant, plural or clear typo; checks values against the property's format and options; searches every space; filters and counts; and returns each match with its values, so most questions need no `open`.
+
+When something doesn't exist, the error lists what does. Words that match nothing are dropped and the rest of the search is shown. A space that couldn't be searched is always named in the result.
+
+Filtering happens in the code, over up to 2,000 objects per type and space (it says so if there are more). That way it doesn't depend on how the server's filters treat empty values, dates and bad data (H1).
 
 ### The user always gets a reply
 | What goes wrong | What happens |
@@ -54,14 +75,17 @@ Offline: a scripted fake model, and fake Ollama and Anytype servers. No key need
 Replies written by the code come from its own record of the turn: what it searched for and opened, and that nothing was changed. Thinking is never shown.
 
 ### Tool results are cut to fit
-Ollama silently drops the oldest messages when the context is full. So results share a fixed allowance (about 14,000 characters at 8K context), and one result can use at most half. A cut result says so, and the model is told to pass that on.
+Ollama silently drops the oldest messages when the context is full. So results share a fixed allowance (what the context leaves after the prompt), and one result can use at most two thirds. A cut result says so, and the model is told to pass that on.
+
+## Records of each answer (planned with the chat service, #14)
+The chat shows only the answer. `Turn.record()` already holds everything else: the question, the full prompt, each lookup with its result and time, the model and the reply. The chat service will save one record per answer as an object in your Direct Channel, where only you and the bot can see it. To settle then: the bot's key must be able to create types and objects there (untested), and how long to keep records.
 
 ## Write path (designed, not built)
-Phase 4 (#19) switches writes on. Until then `ToolGate` refuses every tool that isn't one of the four read tools **and** marked read-only by the server.
+Phase 4 (#19) switches writes on. Until then there are two locks: `ToolGate` refuses every tool but `search` and `open`, and `AnytypeMCP` sends only the operations on its own list that the server also marks read-only.
 
 The checks go into `ToolGate.call`, before the call is sent, so no model or prompt can skip them. The model proposes a write; the code allows it, returns an error the model can act on, or stops to ask the user:
 
-1. Resolve the target object and read its name and type. Fetch the type's properties with `describe`.
+1. Resolve the target object and read its name and type. `AnytypeSpaces` already knows the type's properties and options.
 2. Check each value against the property's format. The server doesn't do this for numbers, dates, URLs and objects (H1).
 
    | Format | Rule | If it doesn't fit |

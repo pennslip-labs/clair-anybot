@@ -1,0 +1,335 @@
+"""Anytype as the knowledge base: two simple tools for the model, everything exact done in code.
+
+The code reads which spaces, types, properties and options exist and tells the model up front.
+The model then says what it wants in plain names; the code finds the real names, checks the
+values, searches every space, filters, counts, and returns each match with its values.
+"""
+import json
+from dataclasses import dataclass, field
+from itertools import zip_longest
+
+from .anytype import Refused
+from .names import CONDITIONS, BadInput, Test, as_date, as_list, is_empty, match, norm
+
+SHOWN = 25  # most matches listed in one result
+OVERVIEW_CHARS = 4500
+# On every object and rarely asked about. They still work in `where`.
+HIDDEN = {"name", "added_date", "backlinks", "created_by", "created_date", "created_in_context", "creator", "last_message_date",
+          "last_modified_by", "last_modified_date", "last_modified_via", "last_opened_date", "links", "origin", "resolved_layout"}
+
+TOOLS = [
+    {"name": "search",
+     "description": "Find objects. Searches every space unless you name one. Returns every match with its property values, numbered, and the total count. "
+                    "Use type and where for questions about properties; use words for text inside objects.",
+     "inputSchema": {"type": "object", "additionalProperties": False, "properties": {
+         "type": {"type": "string", "description": "a type name, e.g. Task"},
+         "where": {"type": "array", "description": "conditions that must all hold", "items": {
+             "type": "object", "required": ["property", "condition"], "properties": {
+                 "property": {"type": "string", "description": "a property name, e.g. Status"},
+                 "condition": {"type": "string", "enum": CONDITIONS},
+                 "value": {"description": "option name, text, number, true/false, or a date (2026-12-31, today, +7d). A list means any of them.",
+                           "type": ["string", "number", "boolean", "array"], "items": {"type": ["string", "number"]}}}}},
+         "words": {"type": "string", "description": "words written in the object, e.g. passport"},
+         "space": {"type": "string", "description": "a space name, only if the user named one"}}}},
+    {"name": "open",
+     "description": "Read one object in full, including its text. Takes its number from a search result.",
+     "inputSchema": {"type": "object", "additionalProperties": False, "required": ["number"], "properties": {
+         "number": {"type": "integer", "description": "the number from a search result"}}}},
+]
+
+
+@dataclass
+class Property:
+    key: str
+    name: str
+    format: str
+    options: list[str] | None = None  # only for selects
+
+
+@dataclass
+class Type:
+    key: str
+    name: str
+    properties: list[Property]
+    count: int = 0
+
+
+@dataclass
+class Space:
+    id: str
+    name: str
+    types: list[Type] = field(default_factory=list)
+    properties: list[Property] = field(default_factory=list)
+
+
+def _line(text, most=80):
+    text = " ".join(str(text).split())
+    return text if len(text) <= most else text[:most] + "…"
+
+
+def _find(name, things, cutoff=0.75):
+    """The Property, Type or Space meant by a name or key, or None."""
+    for t in things:
+        if name == t.name or name == getattr(t, "key", None):
+            return t
+    hit = match(name, [t.name for t in things], cutoff)
+    if hit is None:
+        keys = {t.key: t for t in things if hasattr(t, "key")}
+        return keys.get(match(name, keys, 0.99))
+    return next(t for t in things if t.name == hit)
+
+
+class AnytypeSpaces:
+    def __init__(self, client):
+        self._api = client
+        self._numbers = {}  # object id -> number; a number never changes during a conversation
+        self._objects = []  # number - 1 -> (Space, object id)
+        self._names = {}  # object id -> name
+        self._members_read = set()
+        self.warnings = []
+        self.spaces = [self._load(s) for s in client.rows("list_spaces")[0]]
+
+    # ------------------------------------------------------------- what exists
+    def _load(self, row):
+        space = Space(row["id"], row.get("name") or row["id"])
+        try:
+            space.properties = [Property(p["key"], p.get("name") or p["key"], p.get("format") or "text")
+                                for p in self._api.rows("list_properties", space_id=space.id)[0]]
+            by_name = {}
+            for p in space.properties:
+                by_name.setdefault(p.name, p)
+                by_name[p.key] = p
+            for t in self._api.rows("list_types", space_id=space.id)[0]:
+                document = self._api.get("get_type", space_id=space.id, type=t["key"])
+                settings = document.get("type_settings") or document
+                named = [d.get("property") or d.get("name") for d in settings.get("property_definitions") or [] if isinstance(d, dict)]
+                props = [by_name[n] for n in named if n in by_name and by_name[n].key not in HIDDEN]
+                page = self._api.get("search_space", space_id=space.id, type=t["key"], limit=1)
+                space.types.append(Type(t["key"], t.get("name") or t["key"], props, page.get("total", len(page.get("data") or []))))
+            for p in {p.key: p for t in space.types if t.count for p in t.properties}.values():
+                self._options(space, p)
+        except Refused as e:
+            self.warnings.append(f'"{space.name}" could not be read completely ({_line(e, 200)})')
+        return space
+
+    def _options(self, space, prop):
+        if prop.format in ("select", "multi_select") and prop.options is None:
+            prop.options = [o["name"] for o in self._api.rows("list_property_options", space_id=space.id, key=prop.key)[0]]
+        return prop.options
+
+    def overview(self):
+        lines, more = [], []
+        left = OVERVIEW_CHARS
+        for space in self.spaces:
+            lines.append(f'Space "{_line(space.name)}":')
+            used = sorted((t for t in space.types if t.count), key=lambda t: -t.count)
+            for t in used:
+                text = f"- {_line(t.name)} ({t.count})" + (": " + "; ".join(map(self._describe, t.properties)) if t.properties else "")
+                left -= len(text)
+                if left < 0:
+                    more.append(f"{_line(t.name)} ({t.count})")
+                else:
+                    lines.append(text)
+            if more:
+                lines.append("- also, without their properties here: " + ", ".join(more))
+                more = []
+            if not used:
+                lines.append("- no objects")
+        lines += [f"Warning: the space {w}. Tell the user if it matters for the answer." for w in self.warnings]
+        return "\n".join(lines) or "There are no spaces."
+
+    @staticmethod
+    def _describe(p):
+        if p.options is not None:
+            shown = ", ".join(_line(o, 40) for o in p.options[:12]) + (f", … {len(p.options)} in all" if len(p.options) > 12 else "")
+            return f"{_line(p.name)} [{shown}]"
+        return _line(p.name) + ("" if p.format == "text" else f" ({p.format})")
+
+    # ------------------------------------------------------------------- tools
+    def tools(self):
+        return TOOLS
+
+    def call(self, name, arguments):
+        try:
+            return (self._search(arguments) if name == "search" else self._open(arguments)), False
+        except (BadInput, Refused) as e:
+            return f"{e}", True
+
+    def _search(self, arguments):
+        words, type_name, space_name, where = self._arguments(arguments)
+        spaces = self.spaces
+        if space_name:
+            part = [s for s in spaces if norm(space_name) in norm(s.name) or s.id == space_name]
+            space = _find(space_name, spaces) or (part[0] if len(part) == 1 else None)
+            if space is None:
+                raise BadInput(f'there is no space "{space_name}". Spaces: {", ".join(s.name for s in spaces)}')
+            spaces = [space]
+        if type_name and not any(_find(type_name, s.types) for s in spaces):
+            known = dict.fromkeys(t.name for s in spaces for t in s.types if t.count)
+            raise BadInput(f'there is no type "{type_name}". Types: {", ".join(known)}')
+
+        found, notes, problems = [], [], []
+        for space in spaces:
+            try:
+                matches = self._search_space(space, words, type_name, where, notes)
+            except (BadInput, Refused) as e:
+                problems.append((space, e))
+                continue
+            if matches is not None:
+                found.append((space, matches))
+        if not found and problems:
+            raise BadInput("\n".join(dict.fromkeys(str(e) for _, e in problems)))
+        notes += [f"Not searched: {s.name} ({e})" for s, e in problems]
+
+        total = sum(len(m) for _, m in found)
+        if not total and words and (type_name or where):
+            # The words may just be the model's phrasing. Show what the rest of the request gives.
+            rest = self._search({"type": type_name, "where": where, "space": space_name})
+            return f'No match with the words "{words}". Without them:\n{rest}'
+        by_space = [[(s, row, t) for row, t in m] for s, m in found]
+        if total > SHOWN:  # a few from every space, not only the first
+            listed = [x for group in zip_longest(*by_space) for x in group if x][:SHOWN]
+        else:
+            listed = [x for group in by_space for x in group]
+        lines = [self._row(*x) for x in listed]
+        lines.append(f"{total} match{'' if total == 1 else 'es'}" + (f", {len(listed)} shown. Narrow the search to see the others." if total > len(listed) else "."))
+        return "\n".join(lines + list(dict.fromkeys(notes)))
+
+    @staticmethod
+    def _arguments(a):
+        """Accept the usual variations instead of making the model try again."""
+        a = {k: v for k, v in a.items() if not is_empty(v)}
+        words, where = a.pop("words", None) or a.pop("query", None), a.pop("where", None) or a.pop("filter", None) or []
+        type_name, space = a.pop("type", None), a.pop("space", None)
+        if a:
+            raise BadInput(f'search has no "{next(iter(a))}". It takes: type, where, words, space')
+        if isinstance(where, str):
+            try:
+                where = json.loads(where)
+            except json.JSONDecodeError:
+                raise BadInput('where must be a list like [{"property": "Status", "condition": "is", "value": "Done"}]')
+        if isinstance(where, dict):  # one condition, or {"Status": "Done"}
+            where = [where] if "property" in where else [{"property": k, "condition": "is", "value": v} for k, v in where.items()]
+        if not isinstance(where, list) or not all(isinstance(w, dict) and w.get("property") for w in where):
+            raise BadInput('each condition in where needs a property, e.g. {"property": "Status", "condition": "is", "value": "Done"}')
+        return words and str(words), type_name and str(type_name), space and str(space), where
+
+    def _search_space(self, space, words, type_name, where, notes):
+        """[(row, Type)] in one space, or None if it doesn't have the type."""
+        types = [t for t in space.types if t.count]
+        if type_name:
+            kind = _find(type_name, space.types)
+            if kind is None:
+                return None
+            types = [kind]
+        tests = []
+        for w in where:
+            prop = self._property(space, types, type_name, str(w["property"]), notes)
+            test = Test(prop.name, prop.format, self._options(space, prop), w.get("condition"), w.get("value"))
+            tests.append((prop, test))
+            if not type_name and prop.key not in HIDDEN:
+                types = [t for t in types if prop in t.properties] or types
+        whole_space = not type_name and not tests
+        rows, seen = [], set()
+        for t in [None] if whole_space else types:
+            fields = {p.key for k in (types if t is None else [t]) for p in k.properties} | {p.key for p, _ in tests if p.key != "name"}
+            request = {"space_id": space.id, "fields": sorted(fields), **({"type": t.key} if t else {}), **({"query": words} if words else {})}
+            got, complete = self._api.rows("search_space", **request)
+            if not complete:
+                notes.append(f"Only the first {len(got)} {t.name if t else 'objects'} in {space.name} were checked, so this may be incomplete.")
+            for r in got:
+                if r["id"] not in seen:
+                    seen.add(r["id"])
+                    self._names[r["id"]] = r.get("name") or "(no name)"
+                    rows.append((r, t or next((k for k in space.types if k.key == r.get("type")), None)))
+        return [(r, t) for r, t in rows if all(test.matches(self._stored(space, r, p)) for p, test in tests)]
+
+    @staticmethod
+    def _property(space, types, type_name, name, notes):
+        own = list({p.key: p for t in types for p in t.properties}.values())
+        everywhere = [Property("name", "Name", "text")] + [p for p in space.properties if p.key != "name"]
+        # A clear match anywhere beats a guess at a typo.
+        prop = _find(name, own, 0.99) or _find(name, everywhere, 0.99) or _find(name, own)
+        if prop is None:
+            raise BadInput(f'{type_name or "nothing"} in {space.name} has no property "{name}". '
+                           f'Properties: {", ".join(p.name for p in own) or "none"}')
+        if norm(name) not in (norm(prop.name), norm(prop.key)):
+            notes.append(f'Read the property "{name}" as "{prop.name}".')
+        return prop
+
+    def _stored(self, space, row, prop):
+        if prop.key == "name":
+            return row.get("name")
+        value = (row.get("properties") or {}).get(prop.key)
+        return [self._name(space, v) for v in as_list(value)] if prop.format == "objects" else value
+
+    def _row(self, space, row, kind):
+        number = self._numbers.get(row["id"])
+        if number is None:
+            self._objects.append((space, row["id"]))
+            number = self._numbers[row["id"]] = len(self._objects)
+        values = self._values(space, row.get("properties") or {}, kind.properties if kind else [])
+        return (f'{number}. {_line(self._names[row["id"]], 120)} ({kind.name if kind else row.get("type")}, in {space.name})'
+                + (" — " + "; ".join(f"{k}: {_line(v)}" for k, v in values) if values else ""))
+
+    def _values(self, space, stored, properties):
+        out = []
+        for p in properties:
+            value = stored.get(p.key)
+            if is_empty(value):
+                continue
+            if p.format == "objects":
+                value = [self._name(space, v) for v in as_list(value)]
+            elif p.format == "date":
+                value = as_date(value) or value
+            elif isinstance(value, bool):
+                value = "yes" if value else "no"
+            out.append((p.name, ", ".join(map(str, as_list(value)))))
+        return out
+
+    def _name(self, space, object_id):
+        """The name of a linked object or member."""
+        object_id = str(object_id)
+        if object_id not in self._names:
+            try:
+                if object_id.startswith("_participant"):
+                    if space.id not in self._members_read:
+                        self._members_read.add(space.id)
+                        for m in self._api.rows("list_members", space_id=space.id)[0]:
+                            self._names[m["id"]] = m.get("name") or "(no name)"
+                else:
+                    found = self._api.get("get_object", space_id=space.id, object_id=object_id, include="properties")
+                    self._names[object_id] = (found.get("properties") or {}).get("name") or "(no name)"
+            except Refused:
+                pass
+            self._names.setdefault(object_id, "(unknown object)")
+        return self._names[object_id]
+
+    def _open(self, arguments):
+        ref = str(arguments.get("number", arguments.get("object", ""))).strip().rstrip(".")
+        if not ref.isdigit():  # a name from a result is as good as its number
+            named = match(ref, [self._names[i] for _, i in self._objects], 0.99) if ref else None
+            ref = str(next((n for i, n in self._numbers.items() if self._names[i] == named), "")) if named else ""
+        if not ref or not 1 <= int(ref) <= len(self._objects):
+            raise BadInput("open takes a number from a search result" + (f" (1 to {len(self._objects)})" if self._objects else ". Search first"))
+        space, object_id = self._objects[int(ref) - 1]
+        doc = self._api.get("get_object", space_id=space.id, object_id=object_id)
+        stored = doc.get("properties") or {}
+        kind = next((t for t in space.types if t.key == doc.get("type")), None)
+        head = f'{_line(self._names[object_id], 120)} ({kind.name if kind else doc.get("type")}, in {space.name})'
+        values = [f"{k}: {' '.join(v.split())}" for k, v in self._values(space, stored, kind.properties if kind else [])]
+        body = [t for t in (self._block(space, b) for b in doc.get("blocks") or [] if isinstance(b, dict)) if t]
+        return "\n".join([head, *values, "", "Text:" if body else "It has no text.", *body])
+
+    def _block(self, space, b):
+        kind, indent = str(b.get("type") or ""), "  " * (b.get("indent") if isinstance(b.get("indent"), int) else 0)
+        if b.get("text"):
+            box = "" if "checked" not in b else "[x] " if b["checked"] else "[ ] "
+            return indent + box + str(b["text"])
+        if b.get("object_id"):
+            return f'{indent}[link to {self._name(space, b["object_id"])}]'
+        if kind in ("", "paragraph", "divider", "title", "description", "featured_properties"):
+            return ""
+        if "table" in kind and kind != "table_of_contents":
+            return indent + "[table] " + json.dumps({k: v for k, v in b.items() if k not in ("id", "type", "indent")}, ensure_ascii=False)
+        return f"{indent}[{kind}, not shown]"

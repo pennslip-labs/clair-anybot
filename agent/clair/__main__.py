@@ -4,14 +4,17 @@
   python3 -m clair ask "question"   answer one question
 """
 import argparse
+import json
 import os
 import sys
+import time
 
 from .anytype import AnytypeMCP
-from .knowledge import KnowledgeError, ToolGate
+from .knowledge import KnowledgeError
 from .loop import TIME_LIMIT, answer, describe_call
 from .model import ModelError
 from .ollama import DEFAULT_MODEL, OllamaModel
+from .spaces import AnytypeSpaces
 
 
 def note(text):
@@ -29,7 +32,9 @@ def main(argv=None):
     ask = sub.add_parser("ask", help="answer one question")
     ask.add_argument("question")
     ask.add_argument("--time-limit", type=float, default=TIME_LIMIT, help=f"seconds before giving up (default {TIME_LIMIT})")
-    ask.add_argument("--quiet", action="store_true", help="don't show the lookups")
+    ask.add_argument("--verbose", action="store_true", help="also show the lookups and timings")
+    ask.add_argument("--record", metavar="FILE", help="add the prompt, lookups and reply to FILE, one JSON line per question. "
+                                                      "It holds content from your spaces")
     a = p.parse_args(argv)
 
     key = os.environ.get("ANYTYPE_API_KEY", "").strip()
@@ -40,20 +45,29 @@ def main(argv=None):
     try:
         for warning in model.prepare():
             note("Warning: " + warning)
-        with AnytypeMCP(key, os.environ.get("ANYTYPE_API_BASE_URL")) as kb:
+        with AnytypeMCP(key, os.environ.get("ANYTYPE_API_BASE_URL")) as client:
+            start = time.monotonic()
+            kb = AnytypeSpaces(client)
+            loaded = time.monotonic() - start
+            for warning in kb.warnings:
+                note("Warning: " + warning)
             if a.command == "check":
-                tools = ToolGate(kb).tools
                 print(f"Model: {model.name}, thinking {a.think}, Ollama {model.version}")
-                print(f"Anytype: {kb.url}, tools the model gets: {', '.join(t['name'] for t in tools)}")
+                print(f"Anytype: {client.url}, read in {loaded:.1f} s. The model is told this:\n\n{kb.overview()}")
                 return 0
             turn = answer(model, kb, a.question, time_limit=a.time_limit,
-                          on_call=None if a.quiet else lambda c: note("  " + describe_call(c)))
+                          on_call=(lambda c: note("  " + describe_call(c))) if a.verbose else None)
     except (ModelError, KnowledgeError) as e:
         note(f"Error: {e}")
         return 1
-    if turn.problem:
-        note(f"Problem: {turn.problem}")
+    if a.verbose:
+        note(f"  {turn.seconds} s; model responses took {turn.model_seconds} s")
+        if turn.problem:
+            note(f"  Problem: {turn.problem}")
     print(turn.reply)
+    if a.record:
+        with open(a.record, "a", opener=lambda path, flags: os.open(path, flags, 0o600)) as f:
+            f.write(json.dumps(turn.record(), ensure_ascii=False) + "\n")
     return 0 if turn.by_model else 1
 
 

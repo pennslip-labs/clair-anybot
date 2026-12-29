@@ -3,17 +3,18 @@ import contextlib
 import io
 import json
 import os
+import tempfile
 import time
 import unittest
 from unittest import mock
 
 from clair.__main__ import main
-from clair.anytype import AnytypeMCP
+from clair.anytype import AnytypeMCP, Refused
 from clair.knowledge import KnowledgeError
 from clair.model import ModelError
 from clair.ollama import OllamaModel, base_url, split_thinking
 
-from .fakes import SMALL_TIER, FakeServer
+from .fakes import FULL_TIER, FakeAnytype, FakeServer, home_data
 
 TOOL = [{"name": "spaces", "description": "d", "inputSchema": {"type": "object"}}]
 ASK = [{"role": "user", "content": "q"}]
@@ -115,48 +116,33 @@ class OllamaTest(unittest.TestCase):
             self.assertEqual(base_url(host), want)
 
 
-def bot(event_stream=False, status=200):
-    def handler(method, path, headers, body):
-        if status != 200:
-            return status, {}, {"message": "no"}
-        if method == "DELETE" or "id" not in body:
-            return 202, {}, b""
-        if body["method"] == "initialize":
-            return 200, {"Mcp-Session-Id": "s1"}, {"jsonrpc": "2.0", "id": body["id"], "result": {}}
-        if headers.get("Mcp-Session-Id") != "s1":
-            return 400, {}, {"message": "no session"}
-        if body["method"] == "tools/list":
-            out = {"result": {"tools": SMALL_TIER}}
-        elif body["params"]["name"] == "find":
-            out = {"result": {"content": [{"type": "text", "text": "bad space"}], "isError": True}}
-        else:
-            out = {"result": {"content": [{"type": "text", "text": "Home — abc123"}]}}
-        out = {"jsonrpc": "2.0", "id": body["id"], **out}
-        return 200, {}, f"event: message\ndata: {json.dumps(out)}\n\n" if event_stream else out
-    return FakeServer(handler)
-
-
 class AnytypeTest(unittest.TestCase):
     def test_one_session_used_and_closed(self):
         for event_stream in (False, True):
-            with self.subTest(event_stream=event_stream), bot(event_stream) as s:
-                with AnytypeMCP("KEY", s.url) as kb:
-                    self.assertEqual(len(kb.tools()), 8)
-                    self.assertEqual(kb.call("spaces", {}), ("Home — abc123", False))
-                    self.assertEqual(kb.call("find", {}), ("bad space", True))
+            with self.subTest(event_stream=event_stream), FakeAnytype(home_data()).serve(event_stream=event_stream) as s:
+                with AnytypeMCP("KEY", s.url) as api:
+                    self.assertEqual([r["name"] for r in api.rows("list_spaces")[0]], ["My Home", "Work"])
+                    with self.assertRaises(Refused):
+                        api.get("list_types", space_id="nope")
                 self.assertEqual([r[0] for r in s.requests].count("DELETE"), 1)
-                self.assertEqual({r[1] for r in s.requests}, {"/mcp/small"})
+                self.assertEqual({r[1] for r in s.requests}, {"/mcp/full"})
                 self.assertTrue(all(r[2]["Authorization"] == "Bearer KEY" for r in s.requests))
 
-    def test_space_copied_with_its_name_is_reduced_to_the_id(self):
-        with bot() as s, AnytypeMCP("KEY", s.url) as kb:
-            kb.call("describe", {"space": "My — Home — abc123", "type": "Task"})
-            kb.call("describe", {"space": "abc123", "type": "Task"})
-        sent = [r[3]["params"]["arguments"]["space"] for r in s.requests if r[3] and r[3]["method"] == "tools/call"]
-        self.assertEqual(sent, ["abc123", "abc123"])
+    def test_writes_are_never_sent(self):
+        fake = FakeAnytype(home_data())
+        with fake.serve() as s, AnytypeMCP("KEY", s.url) as api:
+            for name in [t["name"] for t in FULL_TIER if not (t.get("annotations") or {}).get("readOnlyHint")]:
+                with self.subTest(name), self.assertRaises(KnowledgeError):
+                    api.get(name, space_id="aaa111")
+        self.assertEqual(fake.calls, [])
+
+    def test_an_operation_the_server_no_longer_marks_read_only_is_not_used(self):
+        tools = [{**t, "annotations": {}} if t["name"] == "search_space" else t for t in FULL_TIER]
+        with FakeAnytype(home_data()).serve(tools=tools) as s, self.assertRaisesRegex(KnowledgeError, "search_space"):
+            AnytypeMCP("KEY", s.url)
 
     def test_wrong_key_says_what_to_check(self):
-        with bot(status=401) as s, self.assertRaisesRegex(KnowledgeError, "ANYTYPE_API_KEY"):
+        with FakeAnytype(home_data()).serve(status=401) as s, self.assertRaisesRegex(KnowledgeError, "ANYTYPE_API_KEY"):
             AnytypeMCP("KEY", s.url)
 
     def test_unreachable(self):
@@ -171,13 +157,24 @@ class CommandTest(unittest.TestCase):
             code = main(argv)
         return code, out.getvalue(), err.getvalue()
 
-    def test_ask_and_check(self):
-        with ollama([message(tool_calls=[{"function": {"name": "spaces", "arguments": {}}}]), message(content="You have Home.")]) as o, bot() as b:
+    def test_only_the_answer_is_shown_and_the_rest_goes_in_the_record(self):
+        search = message(tool_calls=[{"function": {"name": "search", "arguments": {"words": "passport"}}}])
+        with ollama([search, message(content="It is in January."), search, message(content="It is in January.")]) as o, \
+                FakeAnytype(home_data()).serve() as b, tempfile.TemporaryDirectory() as d:
             env = {"ANYTYPE_API_KEY": "KEY", "ANYTYPE_API_BASE_URL": b.url, "OLLAMA_HOST": o.url}
-            self.assertEqual(self.run_main(["ask", "Which spaces?"], env), (0, "You have Home.\n", "  spaces {}\n"))
+            path = os.path.join(d, "record.jsonl")
+            self.assertEqual(self.run_main(["ask", "When?", "--record", path], env), (0, "It is in January.\n", ""))
+            with open(path) as f:
+                record = f.read()
+            self.assertIn("Renew passport", json.loads(record)["calls"][0]["result"])
+            self.assertNotIn("KEY", record)
+            self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+            code, out, err = self.run_main(["ask", "When?", "--verbose"], env)
+            self.assertEqual((code, out), (0, "It is in January.\n"))
+            self.assertIn('search {"words": "passport"}', err)
             code, out, _ = self.run_main(["check"], env)
             self.assertEqual(code, 0)
-            self.assertIn("spaces, find, read, describe", out)
+            self.assertIn("- Task (4): Status [To do, In progress, Done]", out)
 
     def test_no_key(self):
         self.assertEqual(self.run_main(["check"], {})[0], 2)
