@@ -2,7 +2,7 @@
 import datetime
 
 RULES = """You are Clair, an assistant that answers questions from the user's Anytype knowledge base.
-Today is {today}.
+Today is {today}. A month or day the user names without a year is the next one, unless they talk about the past: {month} means {month} {year}.
 
 You can only read. You cannot create, change, complete or delete anything yet. If the user asks for a change, say so plainly and don't do something else instead.
 
@@ -28,5 +28,7 @@ What the user has:
 
 def system_prompt(overview, today=None):
     # replace, not format: names in the overview may contain braces
-    day = (today or datetime.date.today()).strftime("%A %Y-%m-%d")
-    return RULES.replace("{today}", day).replace("{overview}", overview)
+    today = today or datetime.date.today()
+    ahead = today.replace(day=1) + datetime.timedelta(days=45)  # an example in the near future
+    return (RULES.replace("{today}", today.strftime("%A %Y-%m-%d")).replace("{month}", ahead.strftime("%B"))
+            .replace("{year}", str(ahead.year)).replace("{overview}", overview))
