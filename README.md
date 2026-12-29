@@ -1,6 +1,8 @@
 # clair-anybot
 A local-first AI agent for [Anytype](https://anytype.io). You message it in an Anytype chat, and it answers from your spaces using a model that runs on your own machine. Cloud models (Claude, Gemini) are planned as an option after the first version works.
 
+**CLAIR** stands for **C**onduit for **L**inked **A**utonomous **I**ntelligence **R**esponse: it's the link between your Anytype spaces and the AI model that answers you.
+
 > **In development.** The groundwork is tested, but the agent itself isn't built yet: the read-only version is next. What you can use today is the [Claude Code plugin](#the-claude-code-plugin-works-today) in this repo.
 
 ## What it will do
