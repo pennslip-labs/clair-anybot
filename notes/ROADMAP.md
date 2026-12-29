@@ -55,11 +55,9 @@ Then Phase 3 (memory and retrieval) and Phase 4 (writes). Step 0 (cleanup) can b
 
 The bot can read every space it has joined, so without these rules anyone who can message it could ask about all of them. All checks sit in the agent's code, not the prompt.
 
-- **Role check (decided 2026-12-28):** before the agent uses private information from a space (its objects, or memories scoped to it), the code checks that the person asking is an Editor, Admin or Owner of **that** space.
-  - Check the space the information comes from, not only the one the chat is in. [Viewers can't post in chats](https://doc.anytype.io/anytype/collaborate/collaboration), so anyone who can message the agent in a space is already at least an editor there.
-  - Look the role up for each request, since roles change. If it can't be confirmed, refuse.
-  - The API has the parts: a chat message carries `author_id`, and `GET /v2/spaces/{space_id}/members` returns `id`, `identity` and `role`. Still to test: matching an author to their member row in a different space.
-- **Only the owner can use the agent (decided 2026-12-28, for the MVP):** it answers its owner and ignores everyone else, in shared spaces and in any Direct Channel someone else opens with it. The code compares each message's author with the owner's Anytype identity, set in the config, before the model sees the message. If the author can't be confirmed, it doesn't answer.
+- **Only the owner can use the agent (decided 2026-12-28, for the MVP):** only messages from its owner reach the model. The code compares each message's author (`author_id`) with the owner's Anytype identity, set in the config. If the author can't be confirmed, they are treated as someone else.
+  - **Someone else opens a Direct Channel with the bot:** they get one fixed reply, written by the code and not the model, such as "This is a personal agent. Sharing an agent isn't available yet, but it's planned for the future." It is sent once per person, so nobody can use it to flood the bot.
+  - **Shared spaces:** the agent doesn't answer there at all.
 - **Chats with the agent are private:** you talk to it in your Direct Channel, not in a shared space, because everyone in a shared chat can read the replies. If the bot's API key can't use the Direct Channel, fall back to a space with only you and the bot in it.
   - [How private it is](2026-12-28-direct-channel-privacy.md): Anytype's docs and its security audit show no way for other members or Anytype to read it. The weak points are the bot's account, its API key and the computer it runs on.
   - Give the agent its own API key, and the Claude Code plugin a separate one that can't see the Direct Channel.
@@ -74,19 +72,20 @@ The bot can read every space it has joined, so without these rules anyone who ca
   - Group and Space agents suit someone with an always-on server. They are off by default.
   - Proposed: each kind runs as its own bot account, never a personal agent switched to shared, so a shared agent has no access to anyone's private memories.
   - Starting guardrails for guests: that space or group only, read-only, a request limit, and no approving writes.
+  - **Role check:** these agents need one, because people other than the owner can ask. Before using private information from a space, the code checks that the person asking is an Editor, Admin or Owner of the space it **comes from**, not only of the one the chat is in. `GET /v2/spaces/{space_id}/members` returns each member's `identity` and `role`; matching a chat author to a member of another space is untested. The Personal agent doesn't need this, since only its owner can use it.
 
 ## Phase 2: Agent core, read-only (MVP)
 
 > Tracked in GitHub issues: #14, #15, #16.
 
-- `systemd --user` service watching one chat: your Direct Channel with the bot. It keeps a SQLite checkpoint (`state_id`), answers queued messages oldest first, sets the status line while working and links objects in replies.
+- `systemd --user` service watching your Direct Channel with the bot, and sending the fixed reply in anyone else's. It keeps a SQLite checkpoint (`state_id`), answers queued messages oldest first, sets the status line while working and links objects in replies.
 - **Chat** goes through REST v2 (`messages/stream` with `Last-Event-ID`, `status`). The **model** sees only the small tier's read tools (`spaces, find, read, describe`). One MCP session per conversation, because handles are session-scoped.
 - **Three swappable interfaces:** chat, knowledge base and model. The default model is `qwen3.5:4b` with thinking on.
 - **The user always gets a reply,** whichever model is used: ask once more after an empty answer, then the code writes the reply itself. Raw thinking is never shown.
 - **Rules from Anytype's agents skill** go into the system prompt (`2026-12-18-agents-skill-review.md`). Check the name of a `find` result before acting on its number, because `find` is fuzzy.
 - **Write checks are designed here, switched on in Phase 4.** The checks sit in the agent's code, between the model and the MCP server, so they apply to every model. Choosing a better model won't replace them: every top local model wrote a bad value or made a harmful write at least once. The rules per property type are in #16. In Phase 2 the code refuses every write tool.
-- **Who is asking:** the chat service checks each message's author before the model sees it. Only the owner gets an answer; see "Access and privacy".
-- **MVP done when:** messages sent from the phone while the laptop is off get correct, cited answers within minutes of it starting, and messages from anyone else get none.
+- **Who is asking:** the chat service checks each message's author before the model sees it. Only the owner's messages go to the model; see "Access and privacy".
+- **MVP done when:** messages sent from the phone while the laptop is off get correct, cited answers within minutes of it starting, and nobody else gets more than the fixed reply.
 
 ## Phase 3: Memory and retrieval
 

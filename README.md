@@ -9,8 +9,8 @@ A local-first AI agent for [Anytype](https://anytype.io). You message it in an A
 - **Answer with sources.** Replies link to the Anytype objects they came from.
 - **Read before it writes.** The first version can't change anything. Writes come later, with every value checked in code and your confirmation for bulk or structural changes.
 - **Remember, privately.** Memories are kept as Anytype objects in the [Direct Channel](https://doc.anytype.io/anytype/collaborate/chats/direct-channels) between you and the bot, not in the spaces it joins. Each is tagged with where it applies: one space, a group of spaces such as Work or Friends, or all of them. The agent drafts them, and you keep or delete them.
-- **Answer only you.** Other people in a shared space can't use your agent or see your chats with it. A shared agent, running on an always-on server for a group, may come later as an opt-in.
-- **Keep spaces separate.** What it knows about one space isn't used in another unless you allow it. Before it uses private information from a space, its code checks that the person asking is an editor, admin or owner there.
+- **Answer only you.** Other people can't use your agent or see your chats with it. If someone else messages it privately, they get a short reply saying that sharing an agent isn't available yet. A shared agent, running on an always-on server for a group, may come later as an opt-in.
+- **Keep spaces separate.** What it knows about one space isn't used in another unless you allow it.
 - **Use cloud models if you want them.** They will plug into the same model interface as the local one.
 
 ## How it fits together
