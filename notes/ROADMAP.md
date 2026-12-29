@@ -69,14 +69,17 @@ Then Phase 3 (memory and retrieval) and Phase 4 (writes). Step 0 (cleanup) can b
 
 - **Where memories live (decided 2026-12-28):** in the [Direct Channel](https://doc.anytype.io/anytype/collaborate/chats/direct-channels) between you and the bot, a private space for just the two of you. They are never created in the spaces the bot joins, so other members don't see them. This replaces "the chat's own space" in the harness plan.
 - **Memory and Conversation summary types**, both in that Direct Channel. The model proposes drafts; you keep or delete them.
-- **A Space select property on each one** says which joined space it is about, with one option per space. The agent's code sets it, not the model, and adds the option when the bot joins a space.
-- **Pinned memories** go into every prompt about the space they are tagged with.
+- **A Scope select property on each one** says where it applies. The agent's code sets it, not the model:
+  - **One space:** one option per joined space, added when the bot joins it. This is the default for a new memory.
+  - **A group of spaces** (proposed), such as Work, Friends or Personal. You choose the groups and which spaces belong to them.
+  - **All spaces** (decided 2026-12-28): general preferences, such as "keep answers short". The agent may suggest a group or All spaces, but a memory only gets that wider scope when you confirm it.
+- **Which memories are used:** when replying in a space, the agent considers only memories scoped to that space, its groups or All spaces, and pinned ones among them go into every prompt. If two conflict, the narrower scope wins: space, then group, then All spaces.
+- **Group membership** (proposed): one small object per joined space in the Direct Channel, holding the space's id, name and groups. You can edit it in Anytype, and it lets the code match a Scope option to the right space after a rename.
 - **To check before building:**
   - Anytype's docs say a Direct Channel is created when one person clicks **Connect** or **Send message**, not on joining a space. Confirm what happens with the bot, and make it a setup step if needed.
   - Can the bot's API key list the Direct Channel and create types, properties and objects there? Not tested yet.
   - Can a memory link to objects and messages in another space? If not, store their links as text or URLs.
-  - Space names can change or repeat, so match each option to a space id.
-- **To decide:** whether to add an "All spaces" option for general preferences, and whether a memory about one space may be used when replying in another (a privacy risk in shared spaces).
+- **To decide:** whether a space can be in more than one group, and which memories the agent may use when you message it in the Direct Channel itself (only you can see those replies, so probably all of them).
 - A local search index. The bot has no semantic search, so it is embeddings in SQLite, refreshed from the search stream. Plus a space map, a rolling chat summary and a per-request token budget.
 
 ## Phase 4: Writes from chat
