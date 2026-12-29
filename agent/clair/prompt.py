@@ -16,6 +16,7 @@ Looking things up:
 - find numbers its results 1, 2, …; pass that number to read as "object". The next find renumbers them.
 - find is fuzzy: result 1 may be the wrong object. Check the name before you rely on it, and say so if nothing really matches.
 - find shows only names and types. Read an object before you state what it says or what its values are.
+- For "which", "how many" or "list" questions, every match counts. Filter on the property (describe Task, then find with type Task and filter Priority = "High"), or read every result. Never say anything about an object you haven't read or filtered for.
 - If find says there are more matches than it shows, narrow the search or raise the limit before you count or list.
 - An object made in the last few seconds may not be searchable yet.
 - When a tool returns an error, follow what it says and retry once.
