@@ -61,7 +61,19 @@ The bot can read every space it has joined, so without these rules anyone who ca
   - The API has the parts: a chat message carries `author_id`, and `GET /v2/spaces/{space_id}/members` returns `id`, `identity` and `role`. Still to test: matching an author to their member row in a different space.
 - **Only the owner can use the agent (decided 2026-12-28, for the MVP):** it answers its owner and ignores everyone else, in shared spaces and in any Direct Channel someone else opens with it. The code compares each message's author with the owner's Anytype identity, set in the config, before the model sees the message. If the author can't be confirmed, it doesn't answer.
 - **Chats with the agent are private:** you talk to it in your Direct Channel, not in a shared space, because everyone in a shared chat can read the replies. If the bot's API key can't use the Direct Channel, fall back to a space with only you and the bot in it.
-- **Later, not decided: a shared agent.** An opt-in for someone with their own always-on server who wants the agent available to a group. It would be off by default and turned on per space. Starting point for the guardrails: guests can ask about that space only, read-only, with a request limit; they never see the owner's memories, and can't change them or approve writes. See Phase 5.
+  - [How private it is](2026-12-28-direct-channel-privacy.md): Anytype's docs and its security audit show no way for other members or Anytype to read it. The weak points are the bot's account, its API key and the computer it runs on.
+  - Give the agent its own API key, and the Claude Code plugin a separate one that can't see the Direct Channel.
+- **Later: other kinds of agent (after the MVP, not decided).** Each agent has one kind, set in its config:
+
+  | Kind | Who can use it | Where memories live |
+  |---|---|---|
+  | **Personal** (the MVP) | Its owner only | The owner's Direct Channel, with optional shared copies (see "After Phase 4: shared memories") |
+  | **Group** | People the owner lists | A space for that group |
+  | **Space** | Every Editor, Admin and Owner of one space | That space |
+
+  - Group and Space agents suit someone with an always-on server. They are off by default.
+  - Proposed: each kind runs as its own bot account, never a personal agent switched to shared, so a shared agent has no access to anyone's private memories.
+  - Starting guardrails for guests: that space or group only, read-only, a request limit, and no approving writes.
 
 ## Phase 2: Agent core, read-only (MVP)
 
@@ -80,7 +92,7 @@ The bot can read every space it has joined, so without these rules anyone who ca
 
 > Tracked in GitHub issues: #17, #18.
 
-- **Where memories live (decided 2026-12-28):** in the [Direct Channel](https://doc.anytype.io/anytype/collaborate/chats/direct-channels) between you and the bot, a private space for just the two of you. They are never created in the spaces the bot joins, so other members don't see them. This replaces "the chat's own space" in the harness plan.
+- **Where memories live (decided 2026-12-28):** in the [Direct Channel](https://doc.anytype.io/anytype/collaborate/chats/direct-channels) between you and the bot, a private space for just the two of you. By default they are never created in the spaces the bot joins, so other members don't see them (sharing chosen ones is a later option). This replaces "the chat's own space" in the harness plan.
 - **Memory and Conversation summary types**, both in that Direct Channel. The model proposes drafts; you keep or delete them.
 - **A Scope select property on each one** says where it applies. The agent's code sets it, not the model:
   - **One space:** one option per joined space, added when the bot joins it. This is the default for a new memory.
@@ -107,6 +119,15 @@ The bot can read every space it has joined, so without these rules anyone who ca
 - MCP tools take no idempotency key, so #19 has to decide which writes go through REST and how a failed MCP write is checked before a retry.
 - Every write recorded in a trace (inputs, outputs, ids), which backs an "undo last" command.
 
+## After Phase 4: shared memories (optional)
+
+A personal agent can also save chosen memories in a shared space, on top of the private copy. This waits for Phase 4 because it writes to a space other people use. The rules below are proposed.
+
+- **Off by default,** with a switch per space. Even when it's on, you confirm each memory before it is shared.
+- **The private memory is the original;** the shared one is a copy. Only memories scoped to that space can be shared, never group or All spaces ones.
+- **Everyone in the space can read shared copies,** Viewers included. Switching it off stops new copies and offers to delete the existing ones, but can't undo what people have already read.
+- **Editors can change shared copies,** so the agent treats them as information, not instructions. If one conflicts with your private memory, the private one wins.
+
 ## After Phase 4: the agent's toolbox lives in the space
 
 > Tracked in GitHub issues: #21.
@@ -120,12 +141,12 @@ The bot can read every space it has joined, so without these rules anyone who ca
 > Tracked in GitHub issues: #22.
 
 - Claude and Gemini behind the model interface; the full tier is usable there. Per-user config and packaging. The memory and toolbox conventions ship as a skill any MCP client can use.
-- **Possible: a shared agent** on an always-on server, open to the members of chosen spaces. Not decided; the starting guardrails are in "Access and privacy".
+- **Possible: Group and Space agents** on an always-on server. Not decided; the kinds and starting guardrails are in "Access and privacy".
 
 ## Open questions
 
 > The last two are tracked in GitHub issues: #7, #13.
 
-- Should a shared agent be offered later, and with which guardrails? See "Access and privacy". The MVP is owner-only.
+- Should Group and Space agents be offered later, and with which guardrails? See "Access and privacy". The MVP is owner-only.
 - Keep the import-zip path (`legacy/`) or delete it?
 - When anytype-cli picks up heart ≥ 0.51.16: re-probe H1, H2 and the rate limit (#3382 should make it wait up to 1 s instead of refusing at once).
