@@ -27,6 +27,7 @@ def main(argv=None):
     p.add_argument("--model", default=DEFAULT_MODEL, help=f"Ollama model (default {DEFAULT_MODEL})")
     p.add_argument("--think", choices=["on", "off"], default="on", help="the model's thinking mode (default on)")
     p.add_argument("--num-ctx", type=int, default=8192, help="context window in tokens (default 8192, as benchmarked)")
+    p.add_argument("--space", action="append", metavar="NAME", help="use only this space and read no others (can be repeated; default: every space)")
     sub = p.add_subparsers(dest="command", required=True)
     sub.add_parser("check", help="check that the model and the bot can be used")
     ask = sub.add_parser("ask", help="answer one question")
@@ -47,7 +48,7 @@ def main(argv=None):
             note("Warning: " + warning)
         with AnytypeMCP(key, os.environ.get("ANYTYPE_API_BASE_URL")) as client:
             start = time.monotonic()
-            kb = AnytypeSpaces(client)
+            kb = AnytypeSpaces(client, a.space)
             loaded = time.monotonic() - start
             for warning in kb.warnings:
                 note("Warning: " + warning)

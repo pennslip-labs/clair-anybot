@@ -4,6 +4,7 @@ import datetime
 import unittest
 
 from clair.anytype import Refused
+from clair.knowledge import KnowledgeError
 from clair.names import as_date, match
 from clair.spaces import AnytypeSpaces
 
@@ -95,6 +96,10 @@ class SpacesTest(unittest.TestCase):
     def test_formats(self):
         self.assertEqual(self.names(type="Book", where=[where("Rating", "more than", 3)]), ["Dune"])  # and "abc" in a number doesn't break it
         self.assertEqual(self.names(type="Task", where=[where("Due date", "less than", "2027-02-01")]), ["Renew passport"])
+        for op, value, hit in [("less than", "2027-02", True), ("less than", "2027-01", False), ("at least", "2027-01", True), ("more than", "2027-01", False),
+                               ("at most", "2027-01", True), ("is", "2027-01", True), ("is", "2027", True), ("is", "2026-12", False)]:
+            with self.subTest(op=op, value=value):
+                self.assertEqual(self.names(type="Task", where=[where("Due date", op, value)]), ["Renew passport"] if hit else [])
         self.assertEqual(self.names(type="Task", where=[where("Billed", "is", False)], space="My Home"), ["Renew passport", "Order seeds", "Paint shed"])
         self.assertEqual(self.names(type="Task", where=[where("Project", "is", "garden plan")]), ["Fix bike"])
         self.assertEqual(self.names(where=[where("Author", "contains", "herbert")], space="My Home"), ["Dune"])
@@ -129,6 +134,14 @@ class SpacesTest(unittest.TestCase):
         self.assertIn("255 matches, 25 shown", text)
         self.assertIn("Send invoice", text)  # the other space isn't crowded out
 
+    def test_only_the_named_spaces_are_read(self):
+        fake = FakeAnytype(self.data)
+        kb = AnytypeSpaces(Direct(fake), ["Work"])
+        self.assertNotIn("My Home", kb.overview())
+        self.assertEqual({a.get("space_id") for _, a in fake.calls}, {None, "bbb222"})
+        with self.assertRaisesRegex(KnowledgeError, "Garage"):
+            AnytypeSpaces(Direct(fake), ["Garage"])
+
     def test_an_unreadable_space_does_not_stop_the_others(self):
         self.data["spaces"].append({"id": "ccc333", "name": "Loading"})
         kb = AnytypeSpaces(Direct(FakeAnytype(self.data)))
@@ -148,6 +161,7 @@ class NamesTest(unittest.TestCase):
         self.assertEqual(as_date("+7d"), today + datetime.timedelta(days=7))
         midnight = datetime.datetime(2026, 12, 19).astimezone().astimezone(datetime.timezone.utc)
         self.assertEqual(as_date(midnight.strftime("%Y-%m-%dT%H:%M:%SZ")), datetime.date(2026, 12, 19))
+        self.assertEqual(as_date("2027-04-30T00:00:00Z"), datetime.date(2027, 4, 30))  # in every time zone
         self.assertIsNone(as_date("whenever"))
 
 

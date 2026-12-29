@@ -60,9 +60,12 @@ When a row changes, edit the files in the "Then edit" column so they state the o
 | M5 | Is `Idempotency-Key` honoured? | CONFIRMED over REST /v2 (replay plus 409 on a body mismatch). Not exposed by any MCP tool | `log-t4.txt` |
 | M6 | Do chat messages, the status line, and the message stream with resume work for the bot? | CONFIRMED | `log-t6.txt` |
 | M7 | Can the bot (editor) delete objects other members created? | REFUTED: "restricted: Delete", not even to the Bin. Chats can't be deleted permanently | `README.md` cleanup section |
+| M8 | Does the small tier's `find` filter take display names, as its own example (`Done = false`) says? | REFUTED: `unknown property key "Done"`. Only keys work (`done = false`, `status = "To do"`, `zzbench_priority = "High"`). A bare date (`due_date < 2027-02-01`) is a parse error | Read-only calls, 2026-12-29 (notes below) |
+| M9 | How are days stored? | Two ways: local midnight in UTC (`2026-12-19T05:00:00Z`) or UTC midnight (`2027-04-30T00:00:00Z`, set through the API). Converting the second to local time gives the day before | `write-tests/log-t3.txt`; `search_space`, 2026-12-29 |
 
 ## Notes from runs
 
+- 2026-12-29: read-only calls to the small and full tiers in the write space while testing the agent (anytype-cli bot, Ollama 0.40.25). `search_space` refuses a `fields` key that no property in the space has.
 - 2026-12-18: native MCP probe and write tests on the bot (anytype-cli 0.5.4, heart 0.51.9). Space restored; baseline→final diff empty. Details in `test-runs/2026-12-18-native-mcp/README.md`.
 
 Add dated one-line findings here (what happened, exact error text, Anytype app version).

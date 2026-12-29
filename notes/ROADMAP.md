@@ -6,12 +6,12 @@ Updated 2026-12-29. This replaces the phase lists in `2026-12-16-ollama-harness-
 
 ## Where we are (2026-12-29)
 
-**Phase 1 is done. Phase 2, building the agent, is under way:** the model loop and the terminal command are in [`agent/`](../agent/README.md); the live check on the bot and the chat service are left. A local model can work with Anytype through the native MCP: in the live test `qwen3.5:4b` passed 17 of 18 tasks. Its one failure was a harmful write, so the agent's own code has to guard every write (Phase 4).
+**Phase 1 is done. Phase 2, building the agent, is under way:** the model loop and the terminal command are in [`agent/`](../agent/README.md); the chat service is left. A local model can work with Anytype through the native MCP: in the live test `qwen3.5:4b` passed 17 of 18 tasks. Its one failure was a harmful write, so the agent's own code has to guard every write (Phase 4).
 
 ### Next steps, in order
 
 1. **Model interface** (#15), built 2026-12-29: the Ollama backend and the rule that the user always gets a reply. *Done when* offline tests with a scripted fake model cover an empty answer, an HTTP 500 and a model that never answers.
-2. **Knowledge base, read tools and prompt** (#16), built 2026-12-29, **not yet run against the real bot**: the read-only MCP client and two simple lookup tools (`search`, `open`), joined to step 1 as a terminal command that answers one question. *Done when* `qwen3.5:4b` answers questions about the test space correctly, naming the objects it used, and any write call is refused by the code.
+2. **Knowledge base, read tools and prompt** (#16), built and run on the real bot 2026-12-29: the read-only MCP client and two simple lookup tools (`search`, `open`), joined to step 1 as a terminal command that answers one question. *Done when* `qwen3.5:4b` answers questions about the test space correctly, naming the objects it used, and any write call is refused by the code.
 3. **Chat service** (#14): the same loop behind the chat in your Direct Channel with the bot, with the checkpoint and queue. It answers only the owner. First check that the bot's API key can read and post there and that message authors can be identified (see "Access and privacy"). *Done when* the Phase 2 goal below is met.
 
 Then Phase 3 (memory and retrieval) and Phase 4 (writes). Step 0 (cleanup) can be done alongside; it doesn't block the agent.
@@ -79,7 +79,7 @@ The bot can read every space it has joined, so without these rules anyone who ca
 > Tracked in GitHub issues: #14, #15, #16.
 
 - `systemd --user` service watching your Direct Channel with the bot, and sending the fixed reply in anyone else's. It keeps a SQLite checkpoint (`state_id`), answers queued messages oldest first, sets the status line while working and links objects in replies.
-- **Chat** goes through REST v2 (`messages/stream` with `Last-Event-ID`, `status`). The **model** sees two tools of the agent's own, `search` and `open` (changed 2026-12-29). The code reads the spaces, types, properties and options first, gives them to the model, and makes the exact calls itself through the full tier's read operations. Before that the model used the small tier directly and lost many slow steps to wrong names and formats.
+- **Chat** goes through REST v2 (`messages/stream` with `Last-Event-ID`, `status`). The **model** sees two tools of the agent's own, `search` and `open` (changed 2026-12-29). The code reads the spaces, types, properties and options first, gives them to the model, and makes the exact calls itself through the full tier's read operations. Before that the model used the small tier directly and lost many slow steps to wrong names and formats. On the laptop, seven questions about the test space went from 1,397 s, 50 lookups (12 failed) to 461 s, 9 lookups (none failed), one run each.
 - **Three swappable interfaces:** chat, knowledge base and model. The default model is `qwen3.5:4b` with thinking on.
 - **The user always gets a reply,** whichever model is used: ask once more after an empty answer, then the code writes the reply itself. Raw thinking is never shown.
 - **Records (decided 2026-12-29):** the chat shows only the answer, never JSON or tool calls. The prompt, lookups and reply are saved as a record object in the Direct Channel. `Turn.record()` in the agent already holds them; the chat service (#14) will save them.

@@ -2,7 +2,7 @@
 
 Answers questions from your Anytype spaces with a local model. Phase 2 of [the roadmap](../notes/ROADMAP.md): **read-only**. So far it runs as a terminal command; the chat service (#14) comes next.
 
-Python 3.10 or newer (tested on 3.13), standard library only.
+Python 3.10 or newer (tested on 3.13 and 3.15), standard library only.
 
 ## Use it
 Needs [Ollama](https://ollama.com) with `qwen3.5:4b` pulled, and the anytype-cli bot running ([setup](../notes/setup-bot-connection.md)).
@@ -27,9 +27,10 @@ The exit code is 0 when the model answered, 1 when it didn't and 2 when the comm
 | `ANYTYPE_API_BASE_URL` | `http://127.0.0.1:31012` (the bot) |
 | `OLLAMA_HOST` | `127.0.0.1:11434` |
 | `--model`, `--think on\|off`, `--num-ctx` (before `ask`) | `qwen3.5:4b`, `on`, `8192`, as benchmarked |
+| `--space NAME` (before `ask`, can be repeated) | every space the bot has joined |
 | `--time-limit` (after `ask`) | 1200 seconds per question |
 
-It can read **every space the bot has joined**.
+Without `--space` it reads **every space the bot has joined**. With it, the other spaces aren't read at all.
 
 ## Tests
 ```

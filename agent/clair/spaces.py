@@ -9,13 +9,14 @@ from dataclasses import dataclass, field
 from itertools import zip_longest
 
 from .anytype import Refused
+from .knowledge import KnowledgeError
 from .names import CONDITIONS, BadInput, Test, as_date, as_list, is_empty, match, norm
 
 SHOWN = 25  # most matches listed in one result
 OVERVIEW_CHARS = 4500
 # On every object and rarely asked about. They still work in `where`.
 HIDDEN = {"name", "added_date", "backlinks", "created_by", "created_date", "created_in_context", "creator", "last_message_date",
-          "last_modified_by", "last_modified_date", "last_modified_via", "last_opened_date", "links", "origin", "resolved_layout"}
+          "last_modified_by", "last_modified_date", "last_modified_via", "last_opened_date", "links", "origin", "resolved_layout", "type"}
 
 TOOLS = [
     {"name": "search",
@@ -27,7 +28,7 @@ TOOLS = [
              "type": "object", "required": ["property", "condition"], "properties": {
                  "property": {"type": "string", "description": "a property name, e.g. Status"},
                  "condition": {"type": "string", "enum": CONDITIONS},
-                 "value": {"description": "option name, text, number, true/false, or a date (2026-12-31, today, +7d). A list means any of them.",
+                 "value": {"description": "option name, text, number, true/false, or a date (2026-12-31, 2026-12, today, +7d). A list means any of them.",
                            "type": ["string", "number", "boolean", "array"], "items": {"type": ["string", "number"]}}}}},
          "words": {"type": "string", "description": "words written in the object, e.g. passport"},
          "space": {"type": "string", "description": "a space name, only if the user named one"}}}},
@@ -80,14 +81,21 @@ def _find(name, things, cutoff=0.75):
 
 
 class AnytypeSpaces:
-    def __init__(self, client):
+    def __init__(self, client, only=None):
+        """only: names of the spaces to use; the others are not read at all. None means every space."""
         self._api = client
         self._numbers = {}  # object id -> number; a number never changes during a conversation
         self._objects = []  # number - 1 -> (Space, object id)
         self._names = {}  # object id -> name
         self._members_read = set()
         self.warnings = []
-        self.spaces = [self._load(s) for s in client.rows("list_spaces")[0]]
+        rows = client.rows("list_spaces")[0]
+        if only:
+            missing = [n for n in only if n not in [r.get("name") for r in rows]]
+            if missing:
+                raise KnowledgeError(f'the bot has no space named "{missing[0]}". It has: {", ".join(str(r.get("name")) for r in rows)}')
+            rows = [r for r in rows if r.get("name") in only]
+        self.spaces = [self._load(r) for r in rows]
 
     # ------------------------------------------------------------- what exists
     def _load(self, row):

@@ -82,12 +82,28 @@ def as_date(value):
         stamp = datetime.datetime.fromisoformat(str(value).strip().replace("Z", "+00:00"))
     except ValueError:
         return None
-    # Anytype stores a day as local midnight in UTC, e.g. 2026-12-19T05:00:00Z.
+    # A day is stored as midnight, either local (2026-12-19T05:00:00Z) or UTC (2027-04-30T00:00:00Z,
+    # seen for days set through the API). Converting the second kind would move it to the day before.
+    if stamp.tzinfo and stamp.utcoffset() == datetime.timedelta(0) and stamp.time() == datetime.time(0):
+        return stamp.date()
     return stamp.astimezone().date() if stamp.tzinfo else stamp.date()
 
 
+def as_period(value):
+    """(first day, last day) of a day, a month (2027-02) or a year (2027), or None."""
+    part = re.fullmatch(r"(\d{4})(?:-(\d{1,2}))?", str(value).strip())
+    if not part:
+        day = as_date(value)
+        return day and (day, day)
+    year, month = int(part.group(1)), int(part.group(2) or 0)
+    if not 1 <= year < 9999 or month > 12 or (part.group(2) and not month):
+        return None
+    following = datetime.date(year + (month in (0, 12)), month % 12 + 1 if month else 1, 1)
+    return datetime.date(year, month or 1, 1), following - datetime.timedelta(days=1)
+
+
 _PARSERS = {"number": (as_number, "a number"), "checkbox": (as_bool, "true or false"),
-            "date": (as_date, "a date like 2026-12-31, today, tomorrow or +7d")}
+            "date": (as_date, "a date like 2026-12-31, 2026-12, today, tomorrow or +7d")}
 _ORDER = {"more than": lambda a, b: a > b, "less than": lambda a, b: a < b, "at least": lambda a, b: a >= b, "at most": lambda a, b: a <= b}
 
 
@@ -107,7 +123,7 @@ class Test:
         for v in as_list(value):
             if fmt in _PARSERS:
                 parse, expected = _PARSERS[fmt]
-                want = parse(v)
+                want = as_period(v) if fmt == "date" else parse(v)
                 if want is None:
                     raise BadInput(f'"{label}" is a {fmt} property: "{v}" isn\'t {expected}')
             elif options is not None and self.op != "contains":
@@ -128,7 +144,11 @@ class Test:
             return not self._equal(stored)
         if self.op in _ORDER:
             have = _PARSERS[self.fmt][0](stored)
-            return have is not None and all(_ORDER[self.op](have, w) for w in self.wanted)
+            if self.fmt == "date":  # before February means before its first day, after February after its last
+                wanted = [w[self.op in ("more than", "at most")] for w in self.wanted]
+            else:
+                wanted = self.wanted
+            return have is not None and all(_ORDER[self.op](have, w) for w in wanted)
         if self.op == "contains" and self.fmt not in _PARSERS:
             return any(w in str(s).casefold() for s in as_list(stored) for w in self.wanted)
         return self._equal(stored)
@@ -136,6 +156,9 @@ class Test:
     def _equal(self, stored):
         if self.fmt == "checkbox":
             return bool(as_bool(stored)) in self.wanted  # never ticked is stored as nothing
+        if self.fmt == "date":
+            have = as_date(stored)
+            return have is not None and any(first <= have <= last for first, last in self.wanted)
         if self.fmt in _PARSERS:
             return _PARSERS[self.fmt][0](stored) in self.wanted
         clean = norm if self.fmt in ("select", "multi_select") else lambda s: str(s).casefold().strip()
