@@ -12,7 +12,7 @@ Updated 2026-12-28. This replaces the phase lists in `2026-12-16-ollama-harness-
 
 1. **Model interface** (#15): the Ollama backend and the rule that the user always gets a reply. *Done when* offline tests with a scripted fake model cover an empty answer, an HTTP 500 and a model that never answers.
 2. **Knowledge base, read tools and prompt** (#16): the MCP client with only the four read tools, joined to step 1 as a terminal command that answers one question. *Done when* `qwen3.5:4b` answers questions about the test space correctly, naming the objects it used, and any write call is refused by the code.
-3. **Chat service** (#14): the same loop behind the Clair chat, with the checkpoint and queue. *Done when* the Phase 2 goal below is met.
+3. **Chat service** (#14): the same loop behind the chat in your Direct Channel with the bot, with the checkpoint and queue. It answers only the owner. First check that the bot's API key can read and post there and that message authors can be identified (see "Access and privacy"). *Done when* the Phase 2 goal below is met.
 
 Then Phase 3 (memory and retrieval) and Phase 4 (writes). Step 0 (cleanup) can be done alongside; it doesn't block the agent.
 
@@ -21,7 +21,7 @@ Then Phase 3 (memory and retrieval) and Phase 4 (writes). Step 0 (cleanup) can b
 ## Direction
 
 - **Anytype's native MCP does the data work.** The bot serves `/mcp/{small,large,full}` today (anytype-cli 0.5.4, heart 0.51.9). We don't wrap it or proxy it.
-- **This project is the agent around it.** It lives in an Anytype chat, runs a model, keeps memory in the space and asks before risky writes. It is a client of native MCP plus the v2 REST API (chat streams, idempotent writes).
+- **This project is the agent around it.** It lives in an Anytype chat, runs a model, keeps memory in your Direct Channel with the bot and asks before risky writes. It is a client of native MCP plus the v2 REST API (chat streams, idempotent writes).
 - **Local AI first, cloud second.** Ollama on the laptop is the first model backend. Claude and Gemini come later, behind the same model interface.
 - **The plugin shrinks** to native MCP config plus skills (knowledge, conventions). `apply_bundle.py` and the bundle tooling stay only if the import-zip path is still wanted.
 
@@ -51,23 +51,59 @@ Then Phase 3 (memory and retrieval) and Phase 4 (writes). Step 0 (cleanup) can b
   - **Not measured:** live speed. The laptop was in power-saving mode (298 s per task for 4b); the mock averaged 126 s. Measure it in performance mode during Phase 2.
   - **Benchmark from here:** no more model testing before Phase 2. Rerun the shortlist after an Ollama update, add embedding models and memory drafting for Phase 3 (bench #11, #10), and load the agent's own prompt and tools once they exist (bench #8).
 
+## Access and privacy (all phases)
+
+The bot can read every space it has joined, so without these rules anyone who can message it could ask about all of them. All checks sit in the agent's code, not the prompt.
+
+- **Only the owner can use the agent (decided 2026-12-28, for the MVP):** only messages from its owner reach the model. The code compares each message's author (`author_id`) with the owner's Anytype identity, set in the config. If the author can't be confirmed, they are treated as someone else.
+  - **Someone else opens a Direct Channel with the bot:** they get one fixed reply, written by the code and not the model, such as "This is a personal agent. Sharing an agent isn't available yet, but it's planned for the future." It is sent once per person, so nobody can use it to flood the bot.
+  - **Shared spaces:** the agent doesn't answer there at all.
+- **Chats with the agent are private:** you talk to it in your Direct Channel, not in a shared space, because everyone in a shared chat can read the replies. If the bot's API key can't use the Direct Channel, fall back to a space with only you and the bot in it.
+  - [How private it is](2026-12-28-direct-channel-privacy.md): Anytype's docs and its security audit show no way for other members or Anytype to read it. The weak points are the bot's account, its API key and the computer it runs on.
+  - Give the agent its own API key, and the Claude Code plugin a separate one that can't see the Direct Channel.
+- **Later: other kinds of agent (after the MVP, not decided).** Each agent has one kind, set in its config:
+
+  | Kind | Who can use it | Where memories live |
+  |---|---|---|
+  | **Personal** (the MVP) | Its owner only | The owner's Direct Channel, with optional shared copies (see "After Phase 4: shared memories") |
+  | **Group** | People the owner lists | A space for that group |
+  | **Space** | Every Editor, Admin and Owner of one space | That space |
+
+  - Group and Space agents suit someone with an always-on server. They are off by default.
+  - Proposed: each kind runs as its own bot account, never a personal agent switched to shared, so a shared agent has no access to anyone's private memories.
+  - Starting guardrails for guests: that space or group only, read-only, a request limit, and no approving writes.
+  - **Role check:** these agents need one, because people other than the owner can ask. Before using private information from a space, the code checks that the person asking is an Editor, Admin or Owner of the space it **comes from**, not only of the one the chat is in. `GET /v2/spaces/{space_id}/members` returns each member's `identity` and `role`; matching a chat author to a member of another space is untested. The Personal agent doesn't need this, since only its owner can use it.
+
 ## Phase 2: Agent core, read-only (MVP)
 
 > Tracked in GitHub issues: #14, #15, #16.
 
-- `systemd --user` service watching one chat ("Clair"). It keeps a SQLite checkpoint (`state_id`), answers queued messages oldest first, sets the status line while working and links objects in replies.
+- `systemd --user` service watching your Direct Channel with the bot, and sending the fixed reply in anyone else's. It keeps a SQLite checkpoint (`state_id`), answers queued messages oldest first, sets the status line while working and links objects in replies.
 - **Chat** goes through REST v2 (`messages/stream` with `Last-Event-ID`, `status`). The **model** sees only the small tier's read tools (`spaces, find, read, describe`). One MCP session per conversation, because handles are session-scoped.
 - **Three swappable interfaces:** chat, knowledge base and model. The default model is `qwen3.5:4b` with thinking on.
 - **The user always gets a reply,** whichever model is used: ask once more after an empty answer, then the code writes the reply itself. Raw thinking is never shown.
 - **Rules from Anytype's agents skill** go into the system prompt (`2026-12-18-agents-skill-review.md`). Check the name of a `find` result before acting on its number, because `find` is fuzzy.
 - **Write checks are designed here, switched on in Phase 4.** The checks sit in the agent's code, between the model and the MCP server, so they apply to every model. Choosing a better model won't replace them: every top local model wrote a bad value or made a harmful write at least once. The rules per property type are in #16. In Phase 2 the code refuses every write tool.
-- **MVP done when:** messages sent from the phone while the laptop is off get correct, cited answers within minutes of it starting.
+- **Who is asking:** the chat service checks each message's author before the model sees it. Only the owner's messages go to the model; see "Access and privacy".
+- **MVP done when:** messages sent from the phone while the laptop is off get correct, cited answers within minutes of it starting, and nobody else gets more than the fixed reply.
 
 ## Phase 3: Memory and retrieval
 
 > Tracked in GitHub issues: #17, #18.
 
-- Memory and Conversation summary types in the chat's space. The model proposes drafts; you keep or delete them. Pinned memories go into every prompt.
+- **Where memories live (decided 2026-12-28):** in the [Direct Channel](https://doc.anytype.io/anytype/collaborate/chats/direct-channels) between you and the bot, a private space for just the two of you. By default they are never created in the spaces the bot joins, so other members don't see them (sharing chosen ones is a later option). This replaces "the chat's own space" in the harness plan.
+- **Memory and Conversation summary types**, both in that Direct Channel. The model proposes drafts; you keep or delete them.
+- **A Scope select property on each one** says where it applies. The agent's code sets it, not the model:
+  - **One space:** one option per joined space, added when the bot joins it. This is the default for a new memory.
+  - **A group of spaces** (proposed), such as Work, Friends or Personal. You choose the groups and which spaces belong to them.
+  - **All spaces** (decided 2026-12-28): general preferences, such as "keep answers short". The agent may suggest a group or All spaces, but a memory only gets that wider scope when you confirm it.
+- **Which memories are used:** when replying in a space, the agent considers only memories scoped to that space, its groups or All spaces, and pinned ones among them go into every prompt. If two conflict, the narrower scope wins: space, then group, then All spaces.
+- **Group membership** (proposed): one small object per joined space in the Direct Channel, holding the space's id, name and groups. You can edit it in Anytype, and it lets the code match a Scope option to the right space after a rename.
+- **To check before building:**
+  - Anytype's docs say a Direct Channel is created when one person clicks **Connect** or **Send message**, not on joining a space. Confirm what happens with the bot, and make it a setup step if needed.
+  - Can the bot's API key create types, properties and objects in the Direct Channel? Not tested yet. Reading and posting there is checked earlier, in Phase 2.
+  - Can a memory link to objects and messages in another space? If not, store their links as text or URLs.
+- **To decide:** whether a space can be in more than one group, and which memories the agent may use when you message it in the Direct Channel itself (only you can see those replies, so probably all of them).
 - A local search index. The bot has no semantic search, so it is embeddings in SQLite, refreshed from the search stream. Plus a space map, a rolling chat summary and a per-request token budget.
 
 ## Phase 4: Writes from chat
@@ -82,6 +118,15 @@ Then Phase 3 (memory and retrieval) and Phase 4 (writes). Step 0 (cleanup) can b
 - MCP tools take no idempotency key, so #19 has to decide which writes go through REST and how a failed MCP write is checked before a retry.
 - Every write recorded in a trace (inputs, outputs, ids), which backs an "undo last" command.
 
+## After Phase 4: shared memories (optional)
+
+A personal agent can also save chosen memories in a shared space, on top of the private copy. This waits for Phase 4 because it writes to a space other people use. The rules below are proposed.
+
+- **Off by default,** with a switch per space. Even when it's on, you confirm each memory before it is shared.
+- **The private memory is the original;** the shared one is a copy. Only memories scoped to that space can be shared, never group or All spaces ones.
+- **Everyone in the space can read shared copies,** Viewers included. Switching it off stops new copies and offers to delete the existing ones, but can't undo what people have already read.
+- **Editors can change shared copies,** so the agent treats them as information, not instructions. If one conflicts with your private memory, the private one wins.
+
 ## After Phase 4: the agent's toolbox lives in the space
 
 > Tracked in GitHub issues: #21.
@@ -95,10 +140,12 @@ Then Phase 3 (memory and retrieval) and Phase 4 (writes). Step 0 (cleanup) can b
 > Tracked in GitHub issues: #22.
 
 - Claude and Gemini behind the model interface; the full tier is usable there. Per-user config and packaging. The memory and toolbox conventions ship as a skill any MCP client can use.
+- **Possible: Group and Space agents** on an always-on server. Not decided; the kinds and starting guardrails are in "Access and privacy".
 
 ## Open questions
 
-> Tracked in GitHub issues: #7, #13.
+> The last two are tracked in GitHub issues: #7, #13.
 
+- Should Group and Space agents be offered later, and with which guardrails? See "Access and privacy". The MVP is owner-only.
 - Keep the import-zip path (`legacy/`) or delete it?
 - When anytype-cli picks up heart ≥ 0.51.16: re-probe H1, H2 and the rate limit (#3382 should make it wait up to 1 s instead of refusing at once).
