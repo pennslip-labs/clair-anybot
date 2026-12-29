@@ -54,11 +54,28 @@ class SpacesTest(unittest.TestCase):
     def test_overview(self):
         self.assertEqual(self.kb.overview().splitlines(), [
             'Space "My Home":',
-            "- Task (4): Status [To do, In progress, Done]; Priority [Low, High]; Due date (date); Project (objects); Billed (checkbox)",
-            "- Book (2): Author; Rating (number)",
-            "- Page (1)",
+            "- Task: Status [To do, In progress, Done]; Priority [Low, High]; Due date (date); Project (objects); Billed (checkbox)",
+            "- Book: Author; Rating (number)",
+            "- Page",
             'Space "Work":',
-            "- Task (1): Status [To do, In progress, Done]; Client"])
+            "- Task: Status [To do, In progress, Done]; Client"])
+
+    def test_arguments_in_the_wrong_place(self):  # both seen from qwen3.5:4b
+        self.assertEqual(self.names(type="Task", where=[where("Due date", "is", ["less than", "February 2027"])]), ["Renew passport"])
+        self.assertEqual(self.names(type="Task", where=[where("words", "contains", ["bike"])]), ["Fix bike"])
+
+    def test_the_overview_only_changes_when_types_or_options_do(self):
+        before = self.kb.overview()
+        self.data["objects"].append({**self.data["objects"][0], "id": "o99", "name": "New task"})
+        self.assertEqual(AnytypeSpaces(Direct(FakeAnytype(self.data))).overview(), before)
+
+    def test_brief_overview_is_shorter_and_names_every_type(self):
+        for i in range(60):
+            self.data["types"]["aaa111"][f"Kind {i}"] = {"Some long property name": {"format": "text"}}
+            self.data["objects"].append({"id": f"k{i}", "space": "aaa111", "type": f"Kind {i}", "name": "x", "markdown": "", "properties": {}})
+        kb = AnytypeSpaces(Direct(FakeAnytype(self.data)))
+        self.assertLess(len(kb.overview(brief=True)), len(kb.overview()))
+        self.assertIn("Kind 59", kb.overview(brief=True))
 
     def test_filters_and_searches_every_space(self):
         open_tasks = ["Renew passport", "Fix bike", "Order seeds", "Send invoice"]

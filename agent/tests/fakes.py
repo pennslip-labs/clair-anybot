@@ -26,10 +26,14 @@ class FakeModel:
     name, context_tokens = "fake", 8192
 
     def __init__(self, *script):
-        self.script, self.requests = list(script), []
+        self.script, self.requests, self.preloaded, self.cannot_preload = list(script), [], [], ""
 
     def prepare(self):
         return []
+
+    def preload(self, system, tools, timeout):
+        self.preloaded.append((system, tools))
+        return self.cannot_preload
 
     def chat(self, messages, tools, timeout):
         self.requests.append({"messages": list(messages), "tools": tools, "timeout": timeout})
@@ -43,7 +47,7 @@ class FakeKB:
     def __init__(self, results=None):
         self.results, self.received = results or {}, []
 
-    def overview(self):
+    def overview(self, brief=False):
         return 'Space "Home":\n- Task (4)'
 
     def tools(self):

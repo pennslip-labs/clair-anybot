@@ -7,7 +7,7 @@ from dataclasses import asdict, dataclass, field
 
 from .knowledge import KnowledgeError, ToolGate
 from .model import ModelError
-from .prompt import system_prompt
+from .prompt import FULL, PRELOADED, full
 
 MAX_STEPS = 14  # model responses per question, as in the live benchmark
 TIME_LIMIT = 1200  # seconds per question
@@ -41,6 +41,7 @@ class Turn:
     started: str = field(default_factory=lambda: datetime.datetime.now().astimezone().isoformat(timespec="seconds"))
     seconds: float = 0
     system_prompt: str = ""
+    prompting: str = ""  # how the model got its instructions: PRELOADED, SHORT or FULL
     reply: str = ""
     by_model: bool = False  # False: the code wrote the reply because the model didn't
     calls: list[Call] = field(default_factory=list)
@@ -87,12 +88,13 @@ class _ResultBudget:
         return text
 
 
-def answer(model, kb, question, max_steps=MAX_STEPS, time_limit=TIME_LIMIT, on_call=None):
+def answer(model, kb, question, max_steps=MAX_STEPS, time_limit=TIME_LIMIT, on_call=None, instructions=None):
     """Answer one question. Returns a Turn whose `reply` is never empty; model and knowledge-base
-    failures become a reply, not an exception. on_call(Call) is told about each tool call."""
+    failures become a reply, not an exception. on_call(Call) is told about each tool call.
+    instructions: from prompt.instruct(); without it the full prompt is read with the question."""
     turn, start = Turn(question, model.name), time.monotonic()
     try:
-        text = _run(model, kb, question, turn, max_steps, start + time_limit, on_call)
+        text = _run(model, kb, question, turn, max_steps, start + time_limit, on_call, instructions)
     except ModelError as e:
         turn.problem = str(e)
         reason = {"timeout": "the model took too long", "failed": "the model failed on this question"}.get(
@@ -113,11 +115,12 @@ def answer(model, kb, question, max_steps=MAX_STEPS, time_limit=TIME_LIMIT, on_c
     return turn
 
 
-def _run(model, kb, question, turn, max_steps, deadline, on_call):
+def _run(model, kb, question, turn, max_steps, deadline, on_call, instructions):
     """The model's answer, "" if it stayed empty, or None if it ran out of steps."""
     gate = ToolGate(kb)
-    turn.system_prompt = system_prompt(kb.overview())
-    tools, budget, asked_again = gate.tools, _ResultBudget(model.context_tokens, turn.system_prompt), False
+    instructions = instructions or full(kb, gate.tools)
+    turn.system_prompt, turn.prompting = instructions.system, instructions.method
+    tools, budget, asked_again = instructions.tools, _ResultBudget(model.context_tokens, turn.system_prompt), False
     messages = [{"role": "system", "content": turn.system_prompt}, {"role": "user", "content": question}]
     for step in range(1, max_steps + 1):
         if step == max_steps and step > 1:
@@ -125,6 +128,8 @@ def _run(model, kb, question, turn, max_steps, deadline, on_call):
             messages.append({"role": "user", "content": LAST_STEP})
         try:
             reply = _chat(turn, model, messages, tools, deadline)
+            if step == 1 and turn.prompting == PRELOADED and reply.reused is not None and reply.reused < 0.5:
+                turn.prompting = FULL  # it was read again after all, so don't claim otherwise
         except ModelError as e:
             if e.kind != "failed" or tools is None:
                 raise

@@ -14,9 +14,9 @@ python3 -m clair check            # can the model and the bot be used?
 python3 -m clair ask "When is my passport due?"
 ```
 
-`check` also prints what the model is told about your spaces, so look there first when an answer is wrong.
+`check` also loads the model, reads the instructions ahead (see below) and prints what the model is told about your spaces, so look there first when an answer is wrong.
 
-`ask` shows only the answer. While testing, add (after `ask`):
+`ask` shows only the answer, and under it how the model got its instructions: `[preloaded]`, `[short prompt]` or `[full prompt]`. While testing, add (after `ask`):
 - `--verbose` to see each lookup and how long each model response took
 - `--record FILE` to add the full prompt, lookups, results and reply to a file, one JSON line per question. It holds content from your spaces, so don't commit it.
 
@@ -27,6 +27,7 @@ The exit code is 0 when the model answered, 1 when it didn't and 2 when the comm
 | `ANYTYPE_API_BASE_URL` | `http://127.0.0.1:31012` (the bot) |
 | `OLLAMA_HOST` | `127.0.0.1:11434` |
 | `--model`, `--think on\|off`, `--num-ctx` (before `ask`) | `qwen3.5:4b`, `on`, `8192`, as benchmarked |
+| `--prompt auto\|short` (before `ask`) | `auto`: preload if possible, else the short prompt |
 | `--space NAME` (before `ask`, can be repeated) | every space the bot has joined |
 | `--time-limit` (after `ask`) | 1200 seconds per question |
 
@@ -48,7 +49,7 @@ Offline: a scripted fake model, and fake Ollama and Anytype servers. No key need
 | `clair/names.py` | Matching the names, values and dates a model writes to what exists |
 | `clair/anytype.py` | A read-only client for Anytype's native MCP (full tier). Only the code uses it |
 | `clair/loop.py` | One question in, always one reply out |
-| `clair/prompt.py` | The system prompt |
+| `clair/prompt.py` | The full and short system prompts, and the choice between them |
 | `clair/__main__.py` | The terminal commands |
 
 ### The code gets the names and formats right, not the model
@@ -63,6 +64,20 @@ With the small MCP tier the model had to list spaces, describe types and write f
 When something doesn't exist, the error lists what does. Words that match nothing are dropped and the rest of the search is shown. A space that couldn't be searched is always named in the result.
 
 Filtering happens in the code, over up to 2,000 objects per type and space (it says so if there are more). That way it doesn't depend on how the server's filters treat empty values, dates and bad data (H1).
+
+### The instructions are read before the question
+The model reads the same instructions for every question, which on a slow machine takes most of the wait for the first response. `prompt.instruct()` picks one of these, and the label is shown with every answer:
+
+| Label | When | What |
+|---|---|---|
+| `[preloaded]` | The default | The full instructions are read ahead, and the model stays in memory for 30 minutes after an answer |
+| `[short prompt]` | Less than 1.5 GB of memory is left with the model loaded, preloading failed, or `--prompt short` | Shorter rules, tool descriptions and overview. The model leaves memory after 1 minute |
+| `[full prompt]` | Preloading was tried, but the backend reports that it read most of the prompt again | The full instructions, read with the question. The label tells you preloading isn't helping |
+
+- **Nothing here depends on one model.** A backend implements `preload` and says why if it can't; the loop does the rest. The Ollama one sends the instructions without a question and then with a stand-in one, because models place the tools differently.
+- **Memory is only checked on Linux with Ollama on the same machine.** Elsewhere it preloads; use `--prompt short` if that takes too much.
+- **The instructions must stay the same to be reused,** so the overview has no object counts. They are read again when types, properties or options change, when the date changes, or after another program used Ollama's memory.
+- `ask` preloads each time, which takes under a second if the last question was recent. For models that place the tools next to the question (llama3.2), the tools are read again each time, so `ask` gains less. The chat service will do it at startup and after each answer.
 
 ### The user always gets a reply
 | What goes wrong | What happens |

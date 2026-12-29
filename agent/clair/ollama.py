@@ -4,12 +4,26 @@ import json
 import re
 import time
 import urllib.error
+import urllib.parse
 
 from .web import is_timeout, send
 from .model import ModelError, ModelReply, ToolCall
 
 DEFAULT_MODEL = "qwen3.5:4b"
 TESTED_VERSION = "0.40.25"  # an Ollama update can break a model's tool calls: rerun the bench, then change this
+
+
+KEEP_LOADED, KEEP_SHORT = "30m", "1m"  # how long the model stays in memory after a response
+MEMORY_TO_SPARE = 1.5  # GB that must stay free for other programs while the model is loaded
+
+
+def free_memory():
+    """GB that programs can still use on this machine, or None if it can't be told (only Linux says)."""
+    try:
+        with open("/proc/meminfo") as f:
+            return next(int(line.split()[1]) / 1024 ** 2 for line in f if line.startswith("MemAvailable:"))
+    except (OSError, StopIteration, ValueError):
+        return None
 
 
 def base_url(host):
@@ -44,6 +58,11 @@ def _tool_call(raw):
     return ToolCall(str(fn.get("name") or ""), {} if args is None else args)
 
 
+def _reused(response):
+    read, cached = response.get("prompt_eval_count"), response.get("prompt_eval_cached_count")
+    return cached / read if read and cached is not None else None
+
+
 def _wire(message):
     """A message in Ollama's format."""
     if "tool_calls" not in message:
@@ -59,6 +78,7 @@ class OllamaModel:
         self.context_tokens, self.temperature = context_tokens, temperature
         self.version = None  # filled by prepare()
         self._has_thinking = self._accepts_think_on = think
+        self._keep_alive = KEEP_SHORT  # until preload() finds there is memory to keep it longer
 
     def prepare(self):
         self.version = self._request("GET", "/api/version", timeout=10).get("version")
@@ -79,6 +99,28 @@ class OllamaModel:
                     "Rerun the clair-ollama-bench shortlist before relying on it."]
         return []
 
+    def preload(self, system, tools, timeout):
+        self._keep_alive = KEEP_SHORT
+        try:
+            self._request("POST", "/api/chat", self._body([], None, self.think), timeout)  # only loads the model
+            here = urllib.parse.urlsplit(self.url).hostname in ("127.0.0.1", "localhost", "::1")
+            free = free_memory() if here else None  # measured with the model loaded, so a GPU's memory needs no guess
+            if free is not None and free < MEMORY_TO_SPARE:
+                return f"only {free:.1f} GB of memory free with {self.name} loaded"
+            self._keep_alive = KEEP_LOADED
+            # First without a question: qwen3.5 and lfm2.5 can only resume from a point where a prompt ended, and
+            # this ends one where every question starts. Then with a stand-in question, for models like llama3.2
+            # whose tools are placed next to the question. It costs the others about half a second.
+            instructions = {"role": "system", "content": system}
+            for messages in ([instructions], [instructions, {"role": "user", "content": "Hi"}]):
+                body = self._body(messages, tools, self.think)
+                body["options"]["num_predict"] = 1
+                self._request("POST", "/api/chat", body, timeout)
+        except ModelError as e:
+            self._keep_alive = KEEP_SHORT
+            return str(e)
+        return ""
+
     def chat(self, messages, tools, timeout):
         start = time.monotonic()
         try:
@@ -93,19 +135,24 @@ class OllamaModel:
             raise ModelError(f"{self.name} ran out of time after an Ollama error", "timeout")
         return self._chat(messages, tools, True, 1, remaining)
 
-    def _chat(self, messages, tools, think, seed, timeout):
-        body = {"model": self.name, "messages": [_wire(m) for m in messages], "stream": False, "keep_alive": "10m",
+    def _body(self, messages, tools, think, seed=0):
+        # preload() and chat() must send the same settings, or Ollama reloads the model or rereads the prompt
+        body = {"model": self.name, "messages": [_wire(m) for m in messages], "stream": False, "keep_alive": self._keep_alive,
                 "options": {"temperature": self.temperature, "seed": 42 + seed, "num_ctx": self.context_tokens}}
         if self._has_thinking:
             body["think"] = think
         if tools:
             body["tools"] = [{"type": "function", "function": {
                 "name": t["name"], "description": t.get("description", ""), "parameters": t["inputSchema"]}} for t in tools]
-        message = self._request("POST", "/api/chat", body, timeout).get("message")
+        return body
+
+    def _chat(self, messages, tools, think, seed, timeout):
+        response = self._request("POST", "/api/chat", self._body(messages, tools, think, seed), timeout)
+        message = response.get("message")
         message = message if isinstance(message, dict) else {}
         text, inline = split_thinking(message.get("content") or "")
         thinking = "\n".join(t for t in ((message.get("thinking") or "").strip(), inline) if t)
-        return ModelReply(text, thinking, [_tool_call(c) for c in message.get("tool_calls") or []])
+        return ModelReply(text, thinking, [_tool_call(c) for c in message.get("tool_calls") or []], _reused(response))
 
     def _request(self, method, path, body=None, timeout=60):
         data = json.dumps(body).encode() if body is not None else None

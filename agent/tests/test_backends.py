@@ -20,7 +20,7 @@ TOOL = [{"name": "spaces", "description": "d", "inputSchema": {"type": "object"}
 ASK = [{"role": "user", "content": "q"}]
 
 
-def ollama(chat, values=(True, False), version="0.40.25"):
+def ollama(chat, values=(True, False), version="0.40.25", preload={}):
     """A fake Ollama. chat: list of (status, body), the last one repeating."""
     chat = list(chat)
 
@@ -31,6 +31,8 @@ def ollama(chat, values=(True, False), version="0.40.25"):
             if body["model"] == "missing":
                 return 404, {}, {"error": "model not found"}
             return 200, {}, {"capabilities": ["tools", "thinking"], "thinking": {"values": list(values)}}
+        if not body["messages"] or body["options"].get("num_predict") == 1:
+            return 200, {}, preload  # loading the model, or reading the instructions ahead
         status, out = chat.pop(0) if len(chat) > 1 else chat[0]
         return status, {}, out() if callable(out) else out
     return FakeServer(handler)
@@ -99,6 +101,37 @@ class OllamaTest(unittest.TestCase):
                 OllamaModel("missing", host=s.url).prepare()
             self.assertIn("0.41.0", OllamaModel(host=s.url, think=False).prepare()[0])
 
+    def test_preload_sends_the_same_settings_as_the_question(self):
+        with ollama([(200, {"message": {"content": "hi"}, "prompt_eval_count": 200, "prompt_eval_cached_count": 190})]) as s, \
+                mock.patch("clair.ollama.free_memory", return_value=8):
+            m = OllamaModel(host=s.url)
+            m.prepare()
+            self.assertEqual(m.preload("Rules", TOOL, 5), "")
+            self.assertEqual(m.chat([{"role": "system", "content": "Rules"}, *ASK], TOOL, 5).reused, 0.95)
+        load, first, second, question = chats(s)
+        self.assertEqual(load["messages"], [])
+        self.assertEqual([x["role"] for x in first["messages"] + second["messages"]], ["system", "system", "user"])
+        for sent in (first, second):
+            self.assertEqual(sent["options"].pop("num_predict"), 1)
+            self.assertEqual({k: v for k, v in sent.items() if k != "messages"}, {k: v for k, v in question.items() if k != "messages"})
+        self.assertEqual(question["keep_alive"], "30m")
+
+    def test_low_memory_is_not_preloaded_and_frees_the_model_sooner(self):
+        with ollama([message(content="hi")]) as s:
+            m = OllamaModel(host=s.url)
+            m.prepare()
+            for free, works in ((0.4, False), (None, True), (0.4, False)):  # None: this system doesn't say
+                with self.subTest(free), mock.patch("clair.ollama.free_memory", return_value=free):
+                    self.assertEqual(m.preload("Rules", TOOL, 5) == "", works)
+                    m.chat(ASK, TOOL, 5)
+                    self.assertEqual(chats(s)[-1]["keep_alive"], "30m" if works else "1m")
+
+    def test_a_failed_preload_is_a_reason_not_an_error(self):
+        def handler(method, path, headers, body):
+            return 500, {}, {"error": "model requires more system memory"}
+        with FakeServer(handler) as s:
+            self.assertIn("more system memory", OllamaModel(host=s.url).preload("Rules", TOOL, 5))
+
     def test_unreachable(self):
         with self.assertRaises(ModelError) as e:
             OllamaModel(host="http://127.0.0.1:1").prepare()
@@ -153,7 +186,8 @@ class AnytypeTest(unittest.TestCase):
 class CommandTest(unittest.TestCase):
     def run_main(self, argv, env):
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch.dict(os.environ, env, clear=True), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        with mock.patch.dict(os.environ, env, clear=True), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
+                mock.patch("clair.ollama.free_memory", return_value=8):
             code = main(argv)
         return code, out.getvalue(), err.getvalue()
 
@@ -163,7 +197,7 @@ class CommandTest(unittest.TestCase):
                 FakeAnytype(home_data()).serve() as b, tempfile.TemporaryDirectory() as d:
             env = {"ANYTYPE_API_KEY": "KEY", "ANYTYPE_API_BASE_URL": b.url, "OLLAMA_HOST": o.url}
             path = os.path.join(d, "record.jsonl")
-            self.assertEqual(self.run_main(["ask", "When?", "--record", path], env), (0, "It is in January.\n", ""))
+            self.assertEqual(self.run_main(["ask", "When?", "--record", path], env), (0, "It is in January.\n", "[preloaded]\n"))
             with open(path) as f:
                 record = f.read()
             self.assertIn("Renew passport", json.loads(record)["calls"][0]["result"])
@@ -174,7 +208,8 @@ class CommandTest(unittest.TestCase):
             self.assertIn('search {"words": "passport"}', err)
             code, out, _ = self.run_main(["check"], env)
             self.assertEqual(code, 0)
-            self.assertIn("- Task (4): Status [To do, In progress, Done]", out)
+            self.assertIn("[preloaded]", out)
+            self.assertIn("- Task: Status [To do, In progress, Done]", out)
 
     def test_no_key(self):
         self.assertEqual(self.run_main(["check"], {})[0], 2)

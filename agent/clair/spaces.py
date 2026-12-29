@@ -13,7 +13,7 @@ from .knowledge import KnowledgeError
 from .names import CONDITIONS, BadInput, Test, as_date, as_list, is_empty, match, norm
 
 SHOWN = 25  # most matches listed in one result
-OVERVIEW_CHARS = 4500
+OVERVIEW_CHARS, BRIEF_CHARS = 4500, 1800  # in the full and the short prompt
 # On every object and rarely asked about. They still work in `where`.
 HIDDEN = {"name", "added_date", "backlinks", "created_by", "created_date", "created_in_context", "creator", "last_message_date",
           "last_modified_by", "last_modified_date", "last_modified_via", "last_opened_date", "links", "origin", "resolved_layout", "type"}
@@ -125,17 +125,18 @@ class AnytypeSpaces:
             prop.options = [o["name"] for o in self._api.rows("list_property_options", space_id=space.id, key=prop.key)[0]]
         return prop.options
 
-    def overview(self):
+    def overview(self, brief=False):
+        # No object counts: with them, every object the user adds would make the model reread the prompt.
         lines, more = [], []
-        left = OVERVIEW_CHARS
+        left, options = (BRIEF_CHARS, 6) if brief else (OVERVIEW_CHARS, 12)
         for space in self.spaces:
             lines.append(f'Space "{_line(space.name)}":')
-            used = sorted((t for t in space.types if t.count), key=lambda t: -t.count)
+            used = sorted((t for t in space.types if t.count), key=lambda t: (-t.count, t.name))
             for t in used:
-                text = f"- {_line(t.name)} ({t.count})" + (": " + "; ".join(map(self._describe, t.properties)) if t.properties else "")
+                text = f"- {_line(t.name)}" + (": " + "; ".join(self._describe(p, options) for p in t.properties) if t.properties else "")
                 left -= len(text)
                 if left < 0:
-                    more.append(f"{_line(t.name)} ({t.count})")
+                    more.append(_line(t.name))
                 else:
                     lines.append(text)
             if more:
@@ -147,9 +148,9 @@ class AnytypeSpaces:
         return "\n".join(lines) or "There are no spaces."
 
     @staticmethod
-    def _describe(p):
+    def _describe(p, most):
         if p.options is not None:
-            shown = ", ".join(_line(o, 40) for o in p.options[:12]) + (f", … {len(p.options)} in all" if len(p.options) > 12 else "")
+            shown = ", ".join(_line(o, 40) for o in p.options[:most]) + (f", … {len(p.options)} in all" if len(p.options) > most else "")
             return f"{_line(p.name)} [{shown}]"
         return _line(p.name) + ("" if p.format == "text" else f" ({p.format})")
 
@@ -203,8 +204,7 @@ class AnytypeSpaces:
         lines.append(f"{total} match{'' if total == 1 else 'es'}" + (f", {len(listed)} shown. Narrow the search to see the others." if total > len(listed) else "."))
         return "\n".join(lines + list(dict.fromkeys(notes)))
 
-    @staticmethod
-    def _arguments(a):
+    def _arguments(self, a):
         """Accept the usual variations instead of making the model try again."""
         a = {k: v for k, v in a.items() if not is_empty(v)}
         words, where = a.pop("words", None) or a.pop("query", None), a.pop("where", None) or a.pop("filter", None) or []
@@ -220,6 +220,16 @@ class AnytypeSpaces:
             where = [where] if "property" in where else [{"property": k, "condition": "is", "value": v} for k, v in where.items()]
         if not isinstance(where, list) or not all(isinstance(w, dict) and w.get("property") for w in where):
             raise BadInput('each condition in where needs a property, e.g. {"property": "Status", "condition": "is", "value": "Done"}')
+        kept = []
+        for w in where:
+            value = as_list(w.get("value"))
+            if len(value) > 1 and value[0] in CONDITIONS and w.get("condition") in (None, "is"):
+                w = {**w, "condition": value[0], "value": value[1:]}  # "is" ["less than", "February"]
+            if w["property"] == "words" and not words and value and not any(_find("words", s.properties, 0.99) for s in self.spaces):
+                words = " ".join(map(str, value))  # the words argument written as a condition
+            else:
+                kept.append(w)
+        where = kept
         return words and str(words), type_name and str(type_name), space and str(space), where
 
     def _search_space(self, space, words, type_name, where, notes):

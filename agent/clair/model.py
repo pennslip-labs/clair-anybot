@@ -34,6 +34,7 @@ class ModelReply:
     text: str = ""  # what the user may see; never contains thinking
     thinking: str = ""  # for debugging only, never shown as the answer
     tool_calls: list[ToolCall] = field(default_factory=list)
+    reused: float | None = None  # share of the prompt the backend had already read; None if it doesn't say
 
 
 class Model(Protocol):
@@ -42,6 +43,10 @@ class Model(Protocol):
 
     def prepare(self) -> list[str]:
         """Check that the model can run as configured. Returns warnings, raises ModelError."""
+
+    def preload(self, system: str, tools: list[dict], timeout: float) -> str:
+        """Read the instructions ahead of the question and keep them, so that only the question is left to
+        read. Returns "" if that worked, else why not. Never raises: the caller uses the short prompt then."""
 
     def chat(self, messages: list[dict], tools: list[dict] | None, timeout: float) -> ModelReply:
         """One response, or ModelError. Must not take much longer than `timeout` seconds."""

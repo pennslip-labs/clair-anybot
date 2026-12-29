@@ -14,8 +14,9 @@ class KnowledgeError(Exception):
 
 
 class KnowledgeBase(Protocol):
-    def overview(self) -> str:
-        """What there is to look up (spaces, types, properties), for the system prompt."""
+    def overview(self, brief: bool = False) -> str:
+        """What there is to look up (spaces, types, properties), for the system prompt. It should only change
+        when that does: every change makes a model reread its instructions. brief: for the short prompt."""
 
     def tools(self) -> list[dict]:
         """The tools it offers the model, in the MCP shape."""

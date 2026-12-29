@@ -1,9 +1,11 @@
 import json
 import unittest
 
-from clair.knowledge import KnowledgeError
+from clair.knowledge import KnowledgeError, ToolGate
 from clair.loop import ASK_AGAIN, LAST_STEP, NO_LOOKUP_NOTE, NO_TOOLS, READ_ONLY_NOTE, answer
 from clair.model import ModelError, ModelReply, ToolCall
+from clair.prompt import FULL, PRELOADED, SHORT, instruct, system_prompt
+from clair.spaces import TOOLS
 
 from .fakes import FakeKB, FakeModel, calls, says
 
@@ -37,6 +39,38 @@ class AnswerTest(unittest.TestCase):
         self.assertIn("- Task (4)", record["system_prompt"])
         self.assertEqual((record["calls"][0]["name"], record["calls"][0]["arguments"]), ("search", {"words": "x"}))
         self.assertEqual(len(record["model_seconds"]), 2)
+
+
+class InstructionsTest(unittest.TestCase):
+    def ask(self, model, method="auto"):
+        kb = FakeKB()
+        ready = instruct(model, kb, ToolGate(kb).tools, method)
+        return answer(model, kb, "q", instructions=ready), ready
+
+    def test_what_was_preloaded_is_exactly_what_is_sent(self):
+        model = FakeModel(says("ok"))
+        turn, _ = self.ask(model)
+        sent = model.requests[0]
+        self.assertEqual(model.preloaded, [(sent["messages"][0]["content"], sent["tools"])])
+        self.assertEqual((turn.prompting, turn.record()["prompting"]), (PRELOADED, PRELOADED))
+
+    def test_short_prompt_when_it_cannot_be_preloaded_or_is_chosen(self):
+        for method, problem in (("auto", "only 0.4 GB free"), ("short", "")):
+            with self.subTest(method):
+                model = FakeModel(says("ok"))
+                model.cannot_preload = problem
+                turn, ready = self.ask(model, method)
+                sent = model.requests[0]
+                self.assertEqual((turn.prompting, ready.reason), (SHORT, problem or "chosen"))
+                self.assertLess(len(json.dumps(sent["tools"])), len(json.dumps(TOOLS)) * 0.7)
+                self.assertLess(len(sent["messages"][0]["content"]), len(system_prompt(FakeKB().overview())) / 2)
+                self.assertEqual([list(t["inputSchema"]["properties"]) for t in sent["tools"]], [list(t["inputSchema"]["properties"]) for t in TOOLS])
+                self.assertEqual(len(model.preloaded), int(method == "auto"))
+
+    def test_the_label_does_not_claim_a_preload_that_did_not_help(self):
+        for reused, label in ((0.99, PRELOADED), (0.1, FULL), (None, PRELOADED)):
+            with self.subTest(reused):
+                self.assertEqual(self.ask(FakeModel(ModelReply("ok", reused=reused)))[0].prompting, label)
 
 
 class AlwaysRepliesTest(unittest.TestCase):
