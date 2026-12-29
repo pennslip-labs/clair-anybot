@@ -51,6 +51,24 @@ Then Phase 3 (memory and retrieval) and Phase 4 (writes). Step 0 (cleanup) can b
   - **Not measured:** live speed. The laptop was in power-saving mode (298 s per task for 4b); the mock averaged 126 s. Measure it in performance mode during Phase 2.
   - **Benchmark from here:** no more model testing before Phase 2. Rerun the shortlist after an Ollama update, add embedding models and memory drafting for Phase 3 (bench #11, #10), and load the agent's own prompt and tools once they exist (bench #8).
 
+## Access and privacy (all phases)
+
+The bot can read every space it has joined, so without these rules anyone who can message it could ask about all of them. All checks sit in the agent's code, not the prompt.
+
+- **Role check (decided 2026-12-28):** before the agent uses private information from a space (its objects, or memories scoped to it), the code checks that the person asking is an Editor, Admin or Owner of **that** space.
+  - Check the space the information comes from, not only the one the chat is in. [Viewers can't post in chats](https://doc.anytype.io/anytype/collaborate/collaboration), so anyone who can message the agent in a space is already at least an editor there.
+  - Look the role up for each request, since roles change. If it can't be confirmed, refuse.
+  - The API has the parts: a chat message carries `author_id`, and `GET /v2/spaces/{space_id}/members` returns `id`, `identity` and `role`. Still to test: matching an author to their member row in a different space.
+- **Replies are visible to everyone in the chat (proposed rule):** the role check covers the person asking, not the others reading. So in a shared space the agent uses only that space and the memories allowed there; questions across spaces are answered in the owner's Direct Channel.
+- **TO DECIDE: can other people use your agent?** Anyone who can post in a space the bot has joined can message it, and other people may be able to open their own Direct Channel with it.
+
+  | Option | What it means |
+  |---|---|
+  | A. Block | The agent answers only its owner and ignores everyone else. Simplest and safest. |
+  | B. Allow with guardrails | The owner turns it on per space. Guests can ask about that space only, read-only. They never get the owner's memories, can't create or change memories, can't approve writes, and have a request limit, because the agent runs on the owner's machine (or, later, the owner's paid cloud account). |
+
+  **Recommended:** A for the MVP, with B as a later opt-in that is off by default. Either way the agent needs its owner's Anytype identity in its config, so it can tell who is asking.
+
 ## Phase 2: Agent core, read-only (MVP)
 
 > Tracked in GitHub issues: #14, #15, #16.
@@ -61,6 +79,7 @@ Then Phase 3 (memory and retrieval) and Phase 4 (writes). Step 0 (cleanup) can b
 - **The user always gets a reply,** whichever model is used: ask once more after an empty answer, then the code writes the reply itself. Raw thinking is never shown.
 - **Rules from Anytype's agents skill** go into the system prompt (`2026-12-18-agents-skill-review.md`). Check the name of a `find` result before acting on its number, because `find` is fuzzy.
 - **Write checks are designed here, switched on in Phase 4.** The checks sit in the agent's code, between the model and the MCP server, so they apply to every model. Choosing a better model won't replace them: every top local model wrote a bad value or made a harmful write at least once. The rules per property type are in #16. In Phase 2 the code refuses every write tool.
+- **Who is asking:** the chat service checks each message's author before the model sees it. See "Access and privacy"; answering only the owner is the recommended rule for the MVP.
 - **MVP done when:** messages sent from the phone while the laptop is off get correct, cited answers within minutes of it starting.
 
 ## Phase 3: Memory and retrieval
@@ -110,7 +129,8 @@ Then Phase 3 (memory and retrieval) and Phase 4 (writes). Step 0 (cleanup) can b
 
 ## Open questions
 
-> Tracked in GitHub issues: #7, #13.
+> The last two are tracked in GitHub issues: #7, #13.
 
+- Can other people in a shared space use your agent? See "Access and privacy". Settle it before the chat service (#14).
 - Keep the import-zip path (`legacy/`) or delete it?
 - When anytype-cli picks up heart ≥ 0.51.16: re-probe H1, H2 and the rate limit (#3382 should make it wait up to 1 s instead of refusing at once).
