@@ -144,12 +144,13 @@ class QueueTest(unittest.TestCase):
         self.assertEqual(waits, [1, 2])
 
 
-def direct_channel(messages=(), post=(201, {"id": "new"}), stream=b""):
+def direct_channel(messages=(), post=(201, {"id": "new"}), stream=b"", joined=()):
     """A bot with a shared space, the owner's Direct Channel and someone else's."""
     def member(space, who, role): return {"id": f"_{space}_{who}", "name": who.title(), "identity": f"ID-{who}", "role": role}
     members = {"shared": [member("shared", "bot", "editor"), member("shared", "sam", "owner")],
                "dm": [member("dm", "bot", "editor"), member("dm", "sam", "editor")],
-               "dm2": [member("dm2", "bot", "editor"), member("dm2", "eve", "editor")]}
+               "dm2": [member("dm2", "bot", "editor"), member("dm2", "eve", "editor")],
+               "team": [member("team", "bot", "editor"), member("team", "sam", "owner"), member("team", "eve", "editor")]}
 
     def handler(method, path, headers, body):
         path, _, query = path.partition("?")
@@ -162,7 +163,7 @@ def direct_channel(messages=(), post=(201, {"id": "new"}), stream=b""):
         if rest == "members/me":
             return 200, {}, members[space][0]
         if rest == "members":
-            return 200, {}, {"data": members[space]}
+            return 200, {}, {"data": members[space] + [member(space, who, "viewer") for who in joined]}
         if rest == "chats":
             return 200, {}, {"data": [{"id": "x"}, {"id": "main", "is_main": True}]}
         if rest == "chats/main/messages/stream":
@@ -185,6 +186,28 @@ class DirectChannelTest(unittest.TestCase):
         self.assertEqual(chat.space_id, "dm")
         who = {a: (chat.from_owner(msg("m", 1, a)), chat.from_bot(msg("m", 1, a))) for a in ("_dm_sam", "_dm_bot", "_shared_sam", "Sam", "")}
         self.assertEqual(who, {"_dm_sam": (True, False), "_dm_bot": (False, True), "_shared_sam": (False, False), "Sam": (False, False), "": (False, False)})
+
+    def test_a_chosen_space_instead(self):
+        with direct_channel() as s:
+            chat = DirectChannel("KEY", "ID-sam", s.url, "Shared ")
+            chat.reply(msg("m1", 1), "x")
+            self.assertEqual([r[1] for r in s.requests if r[0] == "POST"], ["/v2/spaces/shared/chats/main/messages"])
+            self.assertTrue(chat.from_owner(msg("m", 1, "_shared_sam")))
+            for space, owner, why in (("team", "ID-sam", "It has 3"), ("shared", "ID-eve", "exactly two"), ("shared", "", "exactly two"),
+                                      ("shared", "ID-bot", "exactly two"), ("nope", "ID-sam", "hasn't joined")):
+                with self.subTest(space=space, owner=owner), self.assertRaisesRegex(ChatError, why) as e:
+                    DirectChannel("KEY", owner, s.url, space)
+                self.assertTrue(e.exception.fatal)
+
+    def test_nothing_is_posted_once_someone_else_has_joined(self):
+        joined = []
+        with direct_channel(joined=joined) as s:
+            chat = DirectChannel("KEY", "ID-sam", s.url, "shared")
+            joined.append("eve")
+            with self.assertRaisesRegex(ChatError, "have changed") as e:
+                chat.reply(msg("m1", 1), "secret")
+        self.assertTrue(e.exception.fatal)
+        self.assertEqual([r for r in s.requests if r[0] == "POST"], [])
 
     def test_a_missing_or_wrong_owner_lists_who_it_can_be(self):
         with direct_channel() as s:

@@ -39,7 +39,7 @@ def serve(a, key, model):
 
     def connect():
         nonlocal service
-        chat = DirectChannel(key, os.environ.get("CLAIR_OWNER", "").strip(), base_url)
+        chat = DirectChannel(key, os.environ.get("CLAIR_OWNER", "").strip(), base_url, a.chat_space)
         try:
             for warning in model.prepare():
                 note("Warning: " + warning)
@@ -107,6 +107,9 @@ def main(argv=None):
     run = sub.add_parser("serve", help="answer the owner's messages in their Direct Channel with the bot")
     run.add_argument("--time-limit", type=float, default=TIME_LIMIT, help=f"seconds per question (default {TIME_LIMIT})")
     run.add_argument("--record", metavar="FILE", help="as for ask")
+    run.add_argument("--chat-space", metavar="NAME", default=os.environ.get("CLAIR_CHAT_SPACE", "").strip() or None,
+                     help="answer in this space's chat instead of the Direct Channel. Only you and the bot may be in it "
+                          "(default: CLAIR_CHAT_SPACE, else the Direct Channel)")
     run.add_argument("--state", metavar="FILE", help=f"where to remember what was answered (default {default_path()})")
     a = p.parse_args(argv)
 

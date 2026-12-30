@@ -1,4 +1,5 @@
-"""The chat side: the owner's Direct Channel with the bot, through Anytype's REST API v2.
+"""The chat side: the owner's Direct Channel with the bot, or a space with only the two of them,
+through Anytype's REST API v2.
 
 It can read this one chat, post replies and set the status line there, and nothing else.
 """
@@ -58,15 +59,16 @@ def _fit(text):
 
 
 class DirectChannel:
-    def __init__(self, key, owner, base_url=None):
-        """owner: the Anytype identity that may use the agent."""
+    def __init__(self, key, owner, base_url=None, space=None):
+        """owner: the Anytype identity that may use the agent.
+        space: the name or id of a space to use instead of the Direct Channel. It must have only the owner and the bot in it."""
         self._base, self._owner = (base_url or "http://127.0.0.1:31012").rstrip("/"), owner
         self._headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
-        self.space_id, self.space_name, self._me, self._owner_id = self._find()
+        self.space_id, self.space_name, self._me, self._owner_id = self._named(space) if space else self._find()
         chats = self._get(f"/v2/spaces/{self.space_id}/chats").get("data") or []
         chat = next((c for c in chats if c.get("is_main")), chats[0] if chats else None)
         if not chat:
-            raise ChatError("the Direct Channel has no chat yet. Send the bot a message there first.")
+            raise ChatError(f'"{self.space_name}" has no chat yet. Send the bot a message there first.')
         self._chat = f"/v2/spaces/{self.space_id}/chats/{chat['id']}"
 
     def _find(self):
@@ -90,6 +92,30 @@ class DirectChannel:
         raise ChatError(("CLAIR_OWNER doesn't match anyone with a Direct Channel. " if self._owner else "CLAIR_OWNER is not set. ")
                         + (f"Set it to your own identity from this list:\n{known}" if known else
                            "The bot has no Direct Channel yet: open its profile in Anytype and click Connect or Send message."), fatal=bool(known))
+
+    def _named(self, wanted):
+        """A space the user chose. Never picked automatically: a two-member space can be meant for something else."""
+        spaces = [s for s in self._rows("/v2/spaces") if s["id"] == wanted or (s.get("name") or "").strip().casefold() == wanted.strip().casefold()]
+        if not spaces:
+            raise ChatError(f'the bot hasn\'t joined a space called "{wanted}"', fatal=True)
+        if len(spaces) > 1:
+            raise ChatError(f'the bot has joined more than one space called "{wanted}". Use the id: {", ".join(s["id"] for s in spaces)}', fatal=True)
+        space = spaces[0]
+        members = self._rows(f"/v2/spaces/{space['id']}/members")
+        me = self._get(f"/v2/spaces/{space['id']}/members/me").get("identity")
+        mine = [m["id"] for m in members if me and m.get("identity") == me]
+        owner = [m["id"] for m in members if self._owner and m.get("identity") == self._owner]
+        if len(members) != 2 or len(mine) != 1 or len(owner) != 1 or mine == owner:
+            raise ChatError(f'"{wanted}" can\'t be used for the chat: it must have exactly two members, the bot and the owner in CLAIR_OWNER. '
+                            f"It has {len(members)}: {', '.join(m.get('name') or 'unnamed' for m in members)}.", fatal=True)
+        return space["id"], space.get("name") or "", mine[0], owner[0]
+
+    def _check_private(self):
+        """Answers can hold content from every space, so nobody else may read them. People can join an ordinary space at any time."""
+        members = {m["id"] for m in self._rows(f"/v2/spaces/{self.space_id}/members")}
+        if members != {self._me, self._owner_id}:
+            raise ChatError(f'the members of "{self.space_name}" have changed, so I stopped answering there. '
+                            "It must have only the bot and the owner in it.", fatal=True)
 
     def from_owner(self, message):
         return bool(message.author_id) and message.author_id == self._owner_id
@@ -123,6 +149,7 @@ class DirectChannel:
             raise ChatError(f"the connection to the chat was cut ({e})")
 
     def reply(self, message, text):
+        self._check_private()
         # A model must not be able to notify people; the server turns this tag into a mention.
         body = {"text": _fit(text.replace("<mention", "\\<mention")), "reply_to": message.id}
         try:

@@ -42,6 +42,8 @@ export CLAIR_OWNER=...            # your own identity from that list
 python3 -m clair serve            # Ctrl+C stops it
 ```
 
+**If your messages never reach the bot,** use an ordinary space instead (happened 2026-12-30: the sync network answered "space is offloaded: space is missing" for the Direct Channel, and its id is derived from the two accounts, so opening it again gives the same one). Make a new space, invite only the bot (`anytype space join "<link>"`), then run `serve --chat-space NAME` or set `CLAIR_CHAT_SPACE`. The service stops if anyone else is in that space or joins it.
+
 - **Only the owner gets answers.** The code compares the author's member id in that channel with the owner's, before the model sees anything. If they don't match exactly, there is no reply.
 - **It only writes in that channel:** replies and the status line. Your spaces stay read-only.
 - **Each message is answered once, oldest first,** also those sent while it was off. The first time, it starts after the bot's last message in the chat.

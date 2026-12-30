@@ -108,6 +108,7 @@ class Service:
         elif not message.text.strip():
             text = NO_TEXT
         else:
+            self._log("got a message, working on it")
             with _Status(self._chat, "Looking things up…"):
                 text = self._respond(message.text)
         self._unsent[message.id] = text
