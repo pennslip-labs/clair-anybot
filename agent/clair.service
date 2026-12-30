@@ -1,0 +1,15 @@
+# Runs the chat service while you are logged in. Setup: "Keep it running" in README.md.
+[Unit]
+Description=Clair, the Anytype agent (read-only)
+StartLimitIntervalSec=0
+
+[Service]
+# Change this if the repo is somewhere else.
+WorkingDirectory=%h/git_repo/clair-anybot/agent
+EnvironmentFile=%h/.config/clair/env
+ExecStart=/usr/bin/python3 -u -m clair serve
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=default.target

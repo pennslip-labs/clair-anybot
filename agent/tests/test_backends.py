@@ -10,11 +10,13 @@ from unittest import mock
 
 from clair.__main__ import main
 from clair.anytype import AnytypeMCP, Refused
+from clair.chat import ChatError
 from clair.knowledge import KnowledgeError
 from clair.model import ModelError
 from clair.ollama import OllamaModel, base_url, split_thinking
 
 from .fakes import FULL_TIER, FakeAnytype, FakeServer, home_data
+from .test_service import FakeChat, msg
 
 TOOL = [{"name": "spaces", "description": "d", "inputSchema": {"type": "object"}}]
 ASK = [{"role": "user", "content": "q"}]
@@ -210,6 +212,20 @@ class CommandTest(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertIn("[preloaded]", out)
             self.assertIn("- Task: Status [To do, In progress, Done]", out)
+
+    def test_serve_answers_in_the_chat(self):
+        chat = FakeChat(msg("m1", 1, text="When?"))
+        chat.space_id = "bbb222"  # stands in for the Direct Channel, so it must not be searched
+        search = message(tool_calls=[{"function": {"name": "search", "arguments": {"words": "passport"}}}])
+        with ollama([search, message(content="In January.")]) as o, FakeAnytype(home_data()).serve() as b, tempfile.TemporaryDirectory() as d, \
+                mock.patch("clair.__main__.DirectChannel", side_effect=[chat, ChatError("stop here", fatal=True)]):
+            env = {"ANYTYPE_API_KEY": "KEY", "ANYTYPE_API_BASE_URL": b.url, "OLLAMA_HOST": o.url, "CLAIR_OWNER": "x"}
+            code, out, err = self.run_main(["serve", "--state", os.path.join(d, "s.db"), "--record", os.path.join(d, "r")], env)
+            with open(os.path.join(d, "r")) as f:
+                self.assertNotIn('Space \\"Work', f.read())
+        self.assertEqual((code, out), (1, ""))
+        self.assertEqual(chat.posted, [("m1", "In January.\n\n\\[preloaded\\]")])
+        self.assertIn("Ready. Instructions: preloaded", err)
 
     def test_no_key(self):
         self.assertEqual(self.run_main(["check"], {})[0], 2)

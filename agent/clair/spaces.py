@@ -81,15 +81,16 @@ def _find(name, things, cutoff=0.75):
 
 
 class AnytypeSpaces:
-    def __init__(self, client, only=None):
-        """only: names of the spaces to use; the others are not read at all. None means every space."""
+    def __init__(self, client, only=None, skip=()):
+        """only: names of the spaces to use; the others are not read at all. None means every space.
+        skip: ids of spaces to leave out (the chat with the bot isn't part of the user's knowledge base)."""
         self._api = client
         self._numbers = {}  # object id -> number; a number never changes during a conversation
         self._objects = []  # number - 1 -> (Space, object id)
         self._names = {}  # object id -> name
         self._members_read = set()
         self.warnings = []
-        rows = client.rows("list_spaces")[0]
+        rows = [r for r in client.rows("list_spaces")[0] if r["id"] not in skip]
         if only:
             missing = [n for n in only if n not in [r.get("name") for r in rows]]
             if missing:

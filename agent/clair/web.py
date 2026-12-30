@@ -14,3 +14,8 @@ def send(method, url, body=None, headers=None, timeout=60):
 
 def is_timeout(error):
     return isinstance(error, TimeoutError) or isinstance(getattr(error, "reason", None), TimeoutError)
+
+
+def open_stream(url, headers, timeout):
+    """An open response to read line by line. `timeout` is the longest silence allowed."""
+    return _opener.open(urllib.request.Request(url, headers={**headers, "Accept": "text/event-stream"}), timeout=timeout)

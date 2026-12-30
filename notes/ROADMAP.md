@@ -12,7 +12,7 @@ Updated 2026-12-29. This replaces the phase lists in `2026-12-16-ollama-harness-
 
 1. **Model interface** (#15), built 2026-12-29: the Ollama backend and the rule that the user always gets a reply. *Done when* offline tests with a scripted fake model cover an empty answer, an HTTP 500 and a model that never answers.
 2. **Knowledge base, read tools and prompt** (#16), built and run on the real bot 2026-12-29: the read-only MCP client and two simple lookup tools (`search`, `open`), joined to step 1 as a terminal command that answers one question. *Done when* `qwen3.5:4b` answers questions about the test space correctly, naming the objects it used, and any write call is refused by the code.
-3. **Chat service** (#14): the same loop behind the chat in your Direct Channel with the bot, with the checkpoint and queue. It answers only the owner. First check that the bot's API key can read and post there and that message authors can be identified (see "Access and privacy"). *Done when* the Phase 2 goal below is met.
+3. **Chat service** (#14), built 2026-12-30 and connected to the real Direct Channel, **no real message answered yet**. Still to do: records, links to objects, waiting for sync. It is the same loop behind the chat in your Direct Channel with the bot, with the checkpoint and queue. It answers only the owner. First check that the bot's API key can read and post there and that message authors can be identified (see "Access and privacy"). *Done when* the Phase 2 goal below is met.
 
 Then Phase 3 (memory and retrieval) and Phase 4 (writes). Step 0 (cleanup) can be done alongside; it doesn't block the agent.
 

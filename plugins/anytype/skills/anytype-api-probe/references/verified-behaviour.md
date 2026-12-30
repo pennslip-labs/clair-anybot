@@ -62,6 +62,7 @@ When a row changes, edit the files in the "Then edit" column so they state the o
 | M7 | Can the bot (editor) delete objects other members created? | REFUTED: "restricted: Delete", not even to the Bin. Chats can't be deleted permanently | `README.md` cleanup section |
 | M8 | Does the small tier's `find` filter take display names, as its own example (`Done = false`) says? | REFUTED: `unknown property key "Done"`. Only keys work (`done = false`, `status = "To do"`, `zzbench_priority = "High"`). A bare date (`due_date < 2027-02-01`) is a parse error | Read-only calls, 2026-12-29 (notes below) |
 | M9 | How are days stored? | Two ways: local midnight in UTC (`2026-12-19T05:00:00Z`) or UTC midnight (`2027-04-30T00:00:00Z`, set through the API). Converting the second to local time gives the day before | `write-tests/log-t3.txt`; `search_space`, 2026-12-29 |
+| M10 | Can the bot's key use a Direct Channel? | PARTIAL: it is listed as a space with two members, both `editor` and no owner, and one main chat. Members, messages and `messages/stream` can be read; a post passed its dry run. A real post is untested | Read-only calls and `dry_run`, 2026-12-30 |
 
 ## Notes from runs
 

@@ -1,6 +1,6 @@
 # The agent
 
-Answers questions from your Anytype spaces with a local model. Phase 2 of [the roadmap](../notes/ROADMAP.md): **read-only**. So far it runs as a terminal command; the chat service (#14) comes next.
+Answers questions from your Anytype spaces with a local model. Phase 2 of [the roadmap](../notes/ROADMAP.md): **read-only**. It answers in the terminal, or in your Direct Channel with the bot (#14, **not yet tried with real messages**).
 
 Python 3.10 or newer (tested on 3.13 and 3.15), standard library only.
 
@@ -33,6 +33,34 @@ The exit code is 0 when the model answered, 1 when it didn't and 2 when the comm
 
 Without `--space` it reads **every space the bot has joined**. With it, the other spaces aren't read at all.
 
+## Chat
+`serve` answers your messages in your Direct Channel with the bot. Create the channel first: open the bot's profile in Anytype and click Connect or Send message.
+
+```
+python3 -m clair serve            # without CLAIR_OWNER it lists who the owner can be, and stops
+export CLAIR_OWNER=...            # your own identity from that list
+python3 -m clair serve            # Ctrl+C stops it
+```
+
+- **Only the owner gets answers.** The code compares the author's member id in that channel with the owner's, before the model sees anything. If they don't match exactly, there is no reply.
+- **It only writes in that channel:** replies and the status line. Your spaces stay read-only.
+- **Each message is answered once, oldest first,** also those sent while it was off. The first time, it starts after the bot's last message in the chat.
+- **Each question stands alone.** It doesn't remember earlier messages yet (Phase 3).
+- `--space`, `--model` and `--prompt` (before `serve`), and `--time-limit` and `--record` (after it), work as for `ask`.
+
+What it has answered is kept in `~/.local/state/clair/chat.db`: message ids only, no text.
+
+### Keep it running
+[`clair.service`](clair.service) starts it when you log in. Put the settings in a file only you can read, outside the repo:
+
+```
+mkdir -p ~/.config/clair ~/.config/systemd/user
+(umask 077; ${EDITOR:-nano} ~/.config/clair/env)    # ANYTYPE_API_KEY=... and CLAIR_OWNER=..., one per line
+cp clair.service ~/.config/systemd/user/            # change WorkingDirectory if the repo is elsewhere
+systemctl --user daemon-reload && systemctl --user enable --now clair
+journalctl --user -u clair -f                       # what it is doing
+```
+
 ## Tests
 ```
 cd agent && python3 -m unittest
@@ -49,6 +77,8 @@ Offline: a scripted fake model, and fake Ollama and Anytype servers. No key need
 | `clair/names.py` | Matching the names, values and dates a model writes to what exists |
 | `clair/anytype.py` | A read-only client for Anytype's native MCP (full tier). Only the code uses it |
 | `clair/loop.py` | One question in, always one reply out |
+| `clair/chat.py` | The chat interface, and the Direct Channel behind it |
+| `clair/service.py` | The queue and the checkpoint: what is still to be answered |
 | `clair/prompt.py` | The full and short system prompts, and the choice between them |
 | `clair/__main__.py` | The terminal commands |
 
@@ -77,7 +107,7 @@ The model reads the same instructions for every question, which on a slow machin
 - **Nothing here depends on one model.** A backend implements `preload` and says why if it can't; the loop does the rest. The Ollama one sends the instructions without a question and then with a stand-in one, because models place the tools differently.
 - **Memory is only checked on Linux with Ollama on the same machine.** Elsewhere it preloads; use `--prompt short` if that takes too much.
 - **The instructions must stay the same to be reused,** so the overview has no object counts. They are read again when types, properties or options change, when the date changes, or after another program used Ollama's memory.
-- `ask` preloads each time, which takes under a second if the last question was recent. For models that place the tools next to the question (llama3.2), the tools are read again each time, so `ask` gains less. The chat service will do it at startup and after each answer.
+- `ask` preloads each time, which takes under a second if the last question was recent. For models that place the tools next to the question (llama3.2), the tools are read again each time, so `ask` gains less. The chat service does it at startup and after each answer.
 
 ### The user always gets a reply
 | What goes wrong | What happens |
@@ -90,11 +120,17 @@ The model reads the same instructions for every question, which on a slow machin
 
 Replies written by the code come from its own record of the turn: what it searched for and opened, and that nothing was changed. Thinking is never shown.
 
+### No message is lost or answered twice
+- **The stream only wakes the service.** What to answer comes from reading the chat back to the checkpoint, the `state_id` of the newest message handled. That id is set when this machine stores a message, so one that arrives late still counts as new.
+- **A reply is tied to its message** by `reply_to` and an idempotency key. If the service stops between posting and noting it, it finds the reply and doesn't post another.
+- **A reply that can't be posted** is kept and tried again. A message that makes the service crash twice gets a fixed reply, so it can't block the others.
+- **Only one service can run** with the same checkpoint file.
+
 ### Tool results are cut to fit
 Ollama silently drops the oldest messages when the context is full. So results share a fixed allowance (what the context leaves after the prompt), and one result can use at most two thirds. A cut result says so, and the model is told to pass that on.
 
 ## Records of each answer (planned with the chat service, #14)
-The chat shows only the answer. `Turn.record()` already holds everything else: the question, the full prompt, each lookup with its result and time, the model and the reply. The chat service will save one record per answer as an object in your Direct Channel, where only you and the bot can see it. To settle then: the bot's key must be able to create types and objects there (untested), and how long to keep records.
+The chat shows only the answer. `Turn.record()` already holds everything else: the question, the full prompt, each lookup with its result and time, the model and the reply. The chat service doesn't do this yet (use `--record FILE`). It will save one record per answer as an object in your Direct Channel, where only you and the bot can see it. To settle then: the bot's key must be able to create types and objects there (untested), and how long to keep records.
 
 ## Write path (designed, not built)
 Phase 4 (#19) switches writes on. Until then there are two locks: `ToolGate` refuses every tool but `search` and `open`, and `AnytypeMCP` sends only the operations on its own list that the server also marks read-only.
