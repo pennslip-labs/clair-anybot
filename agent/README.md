@@ -42,7 +42,7 @@ export CLAIR_OWNER=...            # your own identity from that list
 python3 -m clair serve            # Ctrl+C stops it
 ```
 
-**To chat in an ordinary space instead,** make a new space, add only the bot as a member in the app, as Editor (it joins without an invite link; checked 2026-12-31), then run `serve --chat-space NAME` or set `CLAIR_CHAT_SPACE` (not yet tried on the real bot). The service stops if anyone else is in that space or joins it. This is where memories and records will be kept, so a new bot can take over ([roadmap, Phase 3](../notes/ROADMAP.md#phase-3-memory-and-retrieval)).
+**To chat in an ordinary space instead,** make a new space, add only the bot as a member in the app, as Editor (it joins without an invite link; checked 2026-12-31), then run `serve --chat-space NAME` or set `CLAIR_CHAT_SPACE` (in use since 2026-12-31). The service stops if anyone else is in that space or joins it. This is where memories and records will be kept, so a new bot can take over ([roadmap, Phase 3](../notes/ROADMAP.md#phase-3-memory-and-retrieval)).
 
 **If your messages never reach the bot,** look in the output of `anytype serve` for "space is offloaded: space is missing". On 2026-12-30 that stopped the Direct Channel until the owner tapped Connect again and sent a new message.
 
