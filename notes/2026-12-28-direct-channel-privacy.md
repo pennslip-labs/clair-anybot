@@ -2,6 +2,8 @@
 
 Written 2026-12-28 from Anytype's docs and the Cure53 audit of any-sync. Nothing here was tested on the bot, and the source code wasn't read. It matters because the agent's chat and memories are planned to live in the Direct Channel between the owner and the bot (`ROADMAP.md`, "Access and privacy").
 
+> Changed 2026-12-31: memories will live in an ordinary private space instead, so that a new bot can take over. Unlike a Direct Channel, people can be added to it, so the agent checks its members.
+
 ## Short answer
 Nothing found suggests that other members of a shared space, or Anytype, can read a Direct Channel. The weak points are on our side: the bot's account, its API key and the computer it runs on.
 

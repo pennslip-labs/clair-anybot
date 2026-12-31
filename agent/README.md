@@ -1,6 +1,6 @@
 # The agent
 
-Answers questions from your Anytype spaces with a local model. Phase 2 of [the roadmap](../notes/ROADMAP.md): **read-only**. It answers in the terminal, or in your Direct Channel with the bot (#14, **not yet tried with real messages**).
+Answers questions from your Anytype spaces with a local model. Phase 2 of [the roadmap](../notes/ROADMAP.md): **read-only**. It answers in the terminal, or in your Direct Channel with the bot (#14, first real message answered 2026-12-30).
 
 Python 3.10 or newer (tested on 3.13 and 3.15), standard library only.
 
@@ -42,7 +42,9 @@ export CLAIR_OWNER=...            # your own identity from that list
 python3 -m clair serve            # Ctrl+C stops it
 ```
 
-**If your messages never reach the bot,** use an ordinary space instead (happened 2026-12-30: the sync network answered "space is offloaded: space is missing" for the Direct Channel, and its id is derived from the two accounts, so opening it again gives the same one). Make a new space, invite only the bot (`anytype space join "<link>"`), then run `serve --chat-space NAME` or set `CLAIR_CHAT_SPACE`. The service stops if anyone else is in that space or joins it.
+**To chat in an ordinary space instead,** make a new space, invite only the bot as Editor (`anytype space join "<link>"`), then run `serve --chat-space NAME` or set `CLAIR_CHAT_SPACE` (not yet tried on the real bot). The service stops if anyone else is in that space or joins it. This is where memories and records will be kept, so a new bot can take over ([roadmap, Phase 3](../notes/ROADMAP.md#phase-3-memory-and-retrieval)).
+
+**If your messages never reach the bot,** look in the output of `anytype serve` for "space is offloaded: space is missing". On 2026-12-30 that stopped the Direct Channel until the owner tapped Connect again and sent a new message.
 
 - **Only the owner gets answers.** The code compares the author's member id in that channel with the owner's, before the model sees anything. If they don't match exactly, there is no reply.
 - **It only writes in that channel:** replies and the status line. Your spaces stay read-only.
@@ -132,7 +134,7 @@ Replies written by the code come from its own record of the turn: what it search
 Ollama silently drops the oldest messages when the context is full. So results share a fixed allowance (what the context leaves after the prompt), and one result can use at most two thirds. A cut result says so, and the model is told to pass that on.
 
 ## Records of each answer (planned with the chat service, #14)
-The chat shows only the answer. `Turn.record()` already holds everything else: the question, the full prompt, each lookup with its result and time, the model and the reply. The chat service doesn't do this yet (use `--record FILE`). It will save one record per answer as an object in your Direct Channel, where only you and the bot can see it. To settle then: the bot's key must be able to create types and objects there (untested), and how long to keep records.
+The chat shows only the answer. `Turn.record()` already holds everything else: the question, the full prompt, each lookup with its result and time, the model and the reply. The chat service doesn't do this yet (use `--record FILE`). It will save one record per answer as an object in your home space, where only you and the bot can see it. To settle then: the bot's key must be able to create types and objects there (untested), and how long to keep records.
 
 ## Write path (designed, not built)
 Phase 4 (#19) switches writes on. Until then there are two locks: `ToolGate` refuses every tool but `search` and `open`, and `AnytypeMCP` sends only the operations on its own list that the server also marks read-only.

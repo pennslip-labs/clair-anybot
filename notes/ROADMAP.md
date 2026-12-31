@@ -1,6 +1,6 @@
 # clair-anybot roadmap: the Anytype agent
 
-Updated 2026-12-29. This replaces the phase lists in `2026-12-16-ollama-harness-plan.md` and the next steps in `2026-12-17-anytype-058-impact.md`. Those notes still hold useful background (model choices, context levers, risks).
+Updated 2026-12-31. This replaces the phase lists in `2026-12-16-ollama-harness-plan.md` and the next steps in `2026-12-17-anytype-058-impact.md`. Those notes still hold useful background (model choices, context levers, risks).
 
 > Open work is tracked in [GitHub issues](https://github.com/pennslip-labs/clair-anybot/issues), with a milestone per phase, since 2026-12-22. This file holds the direction and the reasons.
 
@@ -12,7 +12,7 @@ Updated 2026-12-29. This replaces the phase lists in `2026-12-16-ollama-harness-
 
 1. **Model interface** (#15), built 2026-12-29: the Ollama backend and the rule that the user always gets a reply. *Done when* offline tests with a scripted fake model cover an empty answer, an HTTP 500 and a model that never answers.
 2. **Knowledge base, read tools and prompt** (#16), built and run on the real bot 2026-12-29: the read-only MCP client and two simple lookup tools (`search`, `open`), joined to step 1 as a terminal command that answers one question. *Done when* `qwen3.5:4b` answers questions about the test space correctly, naming the objects it used, and any write call is refused by the code.
-3. **Chat service** (#14), built 2026-12-30 and connected to the real Direct Channel, **no real message answered yet**: the first one, sent from the phone on 2026-12-30, never reached the bot because the sync network no longer holds the Direct Channel ("space is offloaded"). `serve --chat-space` uses a private two-member space instead. Still to do: records, links to objects, waiting for sync. It is the same loop behind the chat in your Direct Channel with the bot, with the checkpoint and queue. It answers only the owner. First check that the bot's API key can read and post there and that message authors can be identified (see "Access and privacy"). *Done when* the Phase 2 goal below is met.
+3. **Chat service** (#14), built 2026-12-30. **The first message from the phone was answered that night** ("hi" at 23:15, reply at 23:16, in the Direct Channel); no question that needs a lookup has been asked from the phone yet. An earlier message never reached the bot, because the sync network said the Direct Channel was missing ("space is offloaded"). It worked after the owner connected to the bot again and wrote there; why isn't known. `serve --chat-space` answers in a private two-member space instead, and hasn't been tried on the real bot. Still to do: records, links to objects, waiting for sync. It is the same loop behind the chat in your Direct Channel with the bot, with the checkpoint and queue. It answers only the owner. First check that the bot's API key can read and post there and that message authors can be identified (see "Access and privacy"). *Done when* the Phase 2 goal below is met.
 
 Then Phase 3 (memory and retrieval) and Phase 4 (writes). Step 0 (cleanup) can be done alongside; it doesn't block the agent.
 
@@ -21,7 +21,7 @@ Then Phase 3 (memory and retrieval) and Phase 4 (writes). Step 0 (cleanup) can b
 ## Direction
 
 - **Anytype's native MCP does the data work.** The bot serves `/mcp/{small,large,full}` today (anytype-cli 0.5.4, heart 0.51.9). We don't wrap it or proxy it.
-- **This project is the agent around it.** It lives in an Anytype chat, runs a model, keeps memory in your Direct Channel with the bot and asks before risky writes. It is a client of native MCP plus the v2 REST API (chat streams, idempotent writes).
+- **This project is the agent around it.** It lives in an Anytype chat, runs a model, keeps memory in a private space of yours that the bot joins and asks before risky writes. It is a client of native MCP plus the v2 REST API (chat streams, idempotent writes).
 - **Local AI first, cloud second.** Ollama on the laptop is the first model backend. Claude and Gemini come later, behind the same model interface.
 - **The plugin shrinks** to native MCP config plus skills (knowledge, conventions). `apply_bundle.py` and the bundle tooling stay only if the import-zip path is still wanted.
 
@@ -59,13 +59,14 @@ The bot can read every space it has joined, so without these rules anyone who ca
   - **Someone else opens a Direct Channel with the bot:** they get one fixed reply, written by the code and not the model, such as "This is a personal agent. Sharing an agent isn't available yet, but it's planned for the future." It is sent once per person, so nobody can use it to flood the bot.
   - **Shared spaces:** the agent doesn't answer there at all.
 - **Chats with the agent are private:** you talk to it in your Direct Channel, not in a shared space, because everyone in a shared chat can read the replies. If the bot's API key can't use the Direct Channel, fall back to a space with only you and the bot in it.
+  - **The home space (decided 2026-12-31)** is such a space, and holds everything the agent keeps (see Phase 3). Unlike a Direct Channel, people can be added to it, so the code checks that only the owner and the bot are members, and stops if not. Use an invite link that needs your approval.
   - [How private it is](2026-12-28-direct-channel-privacy.md): Anytype's docs and its security audit show no way for other members or Anytype to read it. The weak points are the bot's account, its API key and the computer it runs on.
-  - Give the agent its own API key, and the Claude Code plugin a separate one that can't see the Direct Channel.
+  - Give the agent its own API key, and the Claude Code plugin a separate one that can't see the Direct Channel or the home space.
 - **Later: other kinds of agent (after the MVP, not decided).** Each agent has one kind, set in its config:
 
   | Kind | Who can use it | Where memories live |
   |---|---|---|
-  | **Personal** (the MVP) | Its owner only | The owner's Direct Channel, with optional shared copies (see "After Phase 4: shared memories") |
+  | **Personal** (the MVP) | Its owner only | The owner's home space, with optional shared copies (see "After Phase 4: shared memories") |
   | **Group** | People the owner lists | A space for that group |
   | **Space** | Every Editor, Admin and Owner of one space | That space |
 
@@ -82,7 +83,7 @@ The bot can read every space it has joined, so without these rules anyone who ca
 - **Chat** goes through REST v2 (`messages/stream` with `Last-Event-ID`, `status`). The **model** sees two tools of the agent's own, `search` and `open` (changed 2026-12-29). The code reads the spaces, types, properties and options first, gives them to the model, and makes the exact calls itself through the full tier's read operations. Before that the model used the small tier directly and lost many slow steps to wrong names and formats. On the laptop, seven questions about the test space went from 1,397 s, 50 lookups (12 failed) to 461 s, 9 lookups (none failed), one run each.
 - **Three swappable interfaces:** chat, knowledge base and model. The default model is `qwen3.5:4b` with thinking on.
 - **The user always gets a reply,** whichever model is used: ask once more after an empty answer, then the code writes the reply itself. Raw thinking is never shown.
-- **Records (decided 2026-12-29):** the chat shows only the answer, never JSON or tool calls. The prompt, lookups and reply are saved as a record object in the Direct Channel. `Turn.record()` in the agent already holds them; the chat service (#14) will save them.
+- **Records (decided 2026-12-29):** the chat shows only the answer, never JSON or tool calls. The prompt, lookups and reply are saved as a record object in the home space (changed 2026-12-31, was the Direct Channel). `Turn.record()` in the agent already holds them; the chat service (#14) will save them.
 - **Rules from Anytype's agents skill** go into the system prompt (`2026-12-18-agents-skill-review.md`). Check the name of a search result before relying on it, because text search is fuzzy.
 - **Write checks are designed here, switched on in Phase 4.** The checks sit in the agent's code, between the model and the MCP server, so they apply to every model. Choosing a better model won't replace them: every top local model wrote a bad value or made a harmful write at least once. The rules per property type are in #16. In Phase 2 the code refuses every write tool.
 - **Who is asking:** the chat service checks each message's author before the model sees it. Only the owner's messages go to the model; see "Access and privacy".
@@ -92,19 +93,24 @@ The bot can read every space it has joined, so without these rules anyone who ca
 
 > Tracked in GitHub issues: #17, #18.
 
-- **Where memories live (decided 2026-12-28):** in the [Direct Channel](https://doc.anytype.io/anytype/collaborate/chats/direct-channels) between you and the bot, a private space for just the two of you. By default they are never created in the spaces the bot joins, so other members don't see them (sharing chosen ones is a later option). This replaces "the chat's own space" in the harness plan.
-- **Memory and Conversation summary types**, both in that Direct Channel. The model proposes drafts; you keep or delete them.
+- **Where memories live (decided 2026-12-31):** in the **home space**, an ordinary space that you own and the bot joins, with nobody else in it. It is the only place for memories, summaries, records and group settings. This replaces the Direct Channel (decided 2026-12-28), which belongs to one pair of accounts: a new bot would get a new, empty one, and everything would have to be moved.
+  - **Replacing the bot:** remove the old bot from the home space, invite the new one as Editor, and run the service with its key. The memories stay where they are. Remove the old one first, because the code refuses a space with three members.
+  - **You must own the space, not the bot,** or losing the bot's account could lose the space.
+  - **To fix before the first replacement:** on a computer without the old `chat.db`, the service takes only its own account's messages as replies, so a new bot would answer the owner's old messages again.
+  - The chat can be there too (`serve --chat-space`), so one space holds everything. The Direct Channel keeps working for chat alone.
+- By default memories are never created in the spaces the bot joins, so other members don't see them (sharing chosen ones is a later option). This replaces "the chat's own space" in the harness plan.
+- **Memory and Conversation summary types**, both in the home space. The model proposes drafts; you keep or delete them.
 - **A Scope select property on each one** says where it applies. The agent's code sets it, not the model:
   - **One space:** one option per joined space, added when the bot joins it. This is the default for a new memory.
   - **A group of spaces** (proposed), such as Work, Friends or Personal. You choose the groups and which spaces belong to them.
   - **All spaces** (decided 2026-12-28): general preferences, such as "keep answers short". The agent may suggest a group or All spaces, but a memory only gets that wider scope when you confirm it.
 - **Which memories are used:** when replying in a space, the agent considers only memories scoped to that space, its groups or All spaces, and pinned ones among them go into every prompt. If two conflict, the narrower scope wins: space, then group, then All spaces.
-- **Group membership** (proposed): one small object per joined space in the Direct Channel, holding the space's id, name and groups. You can edit it in Anytype, and it lets the code match a Scope option to the right space after a rename.
+- **Group membership** (proposed): one small object per joined space in the home space, holding the space's id, name and groups. You can edit it in Anytype, and it lets the code match a Scope option to the right space after a rename.
 - **To check before building:**
-  - Anytype's docs say a Direct Channel is created when one person clicks **Connect** or **Send message**, not on joining a space. Confirm what happens with the bot, and make it a setup step if needed.
-  - Can the bot's API key create types, properties and objects in the Direct Channel? Not tested yet. Reading and posting there is checked earlier, in Phase 2.
+  - Can the bot's API key create types, properties and objects in the home space as an Editor? It could in the test space (Phase 1b); check it in the real one.
+  - Can a new bot edit the types and objects an earlier bot created? Expected for an Editor, not tested.
   - Can a memory link to objects and messages in another space? If not, store their links as text or URLs.
-- **To decide:** whether a space can be in more than one group, and which memories the agent may use when you message it in the Direct Channel itself (only you can see those replies, so probably all of them).
+- **To decide:** whether a space can be in more than one group, and which memories the agent may use when you message it in the private chat itself (only you can see those replies, so probably all of them).
 - A local search index. The bot has no semantic search, so it is embeddings in SQLite, refreshed from the search stream. Plus a space map, a rolling chat summary and a per-request token budget.
 
 ## Phase 4: Writes from chat
