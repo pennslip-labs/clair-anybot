@@ -9,7 +9,7 @@ Set up on 2026-11-25.
 ## Steps
 1. Check the bot: `anytype auth status`. It should say logged in with an active session.
 2. Create a key for the **bot** account: `anytype auth apikey create`. A key made in the desktop app belongs to your personal account and won't work.
-3. Accept invites so the bot joins the spaces it should see: `anytype space join "<full invite link including #key>"`. Check with `anytype space list`.
+3. Let the bot into the spaces it should see. Simplest: add it as a member in the Anytype app, and it joins without a link (checked 2026-12-31). Or accept an invite: `anytype space join "<full invite link including #key>"`. Check with `anytype space list`.
 4. Plugin options. The key goes into the credential store via the `/plugin` prompt. The other two options live in `~/.claude/settings.json`:
    ```json
    "pluginConfigs": {
