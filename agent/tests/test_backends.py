@@ -188,6 +188,7 @@ class AnytypeTest(unittest.TestCase):
 class CommandTest(unittest.TestCase):
     def run_main(self, argv, env):
         out, err = io.StringIO(), io.StringIO()
+        env = {"XDG_CONFIG_HOME": "/nonexistent", **env}  # not the settings of whoever runs the tests
         with mock.patch.dict(os.environ, env, clear=True), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
                 mock.patch("clair.ollama.free_memory", return_value=8):
             code = main(argv)

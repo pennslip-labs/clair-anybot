@@ -18,6 +18,9 @@ class KnowledgeBase(Protocol):
         """What there is to look up (spaces, types, properties), for the system prompt. It should only change
         when that does: every change makes a model reread its instructions. brief: for the short prompt."""
 
+    def recall(self, question: str) -> tuple[str, list[dict]]:
+        """(what the user asked to remember that fits this question, a record of what was picked). Decided by code, not the model."""
+
     def tools(self) -> list[dict]:
         """The tools it offers the model, in the MCP shape."""
 

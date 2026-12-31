@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 from clair.chat import ChatError, DirectChannel, Message
-from clair.service import GAVE_UP, NO_TEXT, Checkpoint, Service, keep_trying
+from clair.service import FAILED, GAVE_UP, NO_TEXT, Checkpoint, Service, keep_trying
 
 from .fakes import FakeServer
 
@@ -96,13 +96,24 @@ class QueueTest(unittest.TestCase):
         chat = FakeChat(msg("bad", 1), msg("good", 2, text="ok"))
         def respond(q):
             if q == "q":
-                raise RuntimeError("bug")
+                raise SystemExit("bug")
             return "fine"
         for _ in range(2):
-            with self.assertRaises(RuntimeError):
+            with self.assertRaises(SystemExit):
                 self.service(chat, respond).catch_up()
         self.service(chat, respond).catch_up()
         self.assertEqual(chat.posted, [("bad", GAVE_UP), ("good", "fine")])
+
+    def test_a_fault_with_one_message_does_not_stop_the_others(self):
+        def respond(question):
+            if question == "bad":
+                raise TypeError("x")
+            return "fine"
+        chat, checkpoint, log = FakeChat(Message("a", "001", "001", OWNER, "bad"), Message("b", "002", "002", OWNER, "good")), Checkpoint(":memory:"), []
+        self.addCleanup(checkpoint.close)
+        Service(chat, checkpoint, respond, log=log.append).catch_up()
+        self.assertEqual(chat.posted, [("a", FAILED), ("b", "fine")])
+        self.assertIn("TypeError", "".join(log))
 
     def test_a_message_without_text(self):
         chat = FakeChat(msg("a", 1, text=" "))

@@ -14,7 +14,7 @@ Updated 2026-12-31. This replaces the phase lists in `2026-12-16-ollama-harness-
 2. **Knowledge base, read tools and prompt** (#16), built and run on the real bot 2026-12-29: the read-only MCP client and two simple lookup tools (`search`, `open`), joined to step 1 as a terminal command that answers one question. *Done when* `qwen3.5:4b` answers questions about the test space correctly, naming the objects it used, and any write call is refused by the code.
 3. **Chat service** (#14), built 2026-12-30. **The first message from the phone was answered that night** ("hi" at 23:15, reply at 23:16, in the Direct Channel). On 2026-12-31 it answered two questions that needed lookups: one correctly (138 s, three of 140 tasks, in the home space), and one that left out a whole space without saying so (91 s). An earlier message never reached the bot, because the sync network said the Direct Channel was missing ("space is offloaded"). It worked after the owner connected to the bot again and wrote there; why isn't known. `serve --chat-space` answers in a private two-member space instead, in use since 2026-12-31. **To fix:** the code, not the model, must tell the user when a space couldn't be searched ("high priority" fits no option in pennslip-labs, where Priority is called Impact, I1 to I3); and "open" must go by the done checkbox before the status, because many tasks there are ticked done with the status To Do. Still to do: records, links to objects, waiting for sync. It is the same loop behind the chat in your Direct Channel with the bot, with the checkpoint and queue. It answers only the owner. First check that the bot's API key can read and post there and that message authors can be identified (see "Access and privacy"). *Done when* the Phase 2 goal below is met.
 
-4. **NEXT: memories created from the chat** (start of Phase 3, #17; the owner's idea, 2026-12-31). See [the handoff note](2026-12-31-next-memories-from-chat.md).
+4. **Memories created from the chat** (start of Phase 3, #17; the owner's idea), built 2026-12-31 with a `setup` command that picks the home space. First used from the phone the same day. See [the handoff note](2026-12-31-next-memories-from-chat.md).
 
 Then the rest of Phase 3 (memory and retrieval) and Phase 4 (writes). Step 0 (cleanup) can be done alongside; it doesn't block the agent.
 
@@ -102,14 +102,15 @@ The bot can read every space it has joined, so without these rules anyone who ca
   - The chat can be there too (`serve --chat-space`), so one space holds everything. The Direct Channel keeps working for chat alone.
 - By default memories are never created in the spaces the bot joins, so other members don't see them (sharing chosen ones is a later option). This replaces "the chat's own space" in the harness plan.
 - **Memory and Conversation summary types**, both in the home space. The model proposes drafts; you keep or delete them.
-- **A Scope select property on each one** says where it applies. The agent's code sets it, not the model:
+- **A Scope property on each one** says where it applies. It is "Applies to" on the Memory type, a multi-select since 2026-12-31, so that a group can be added later as an option or as several spaces. The agent's code sets it, not the model:
   - **One space:** one option per joined space, added when the bot joins it. This is the default for a new memory.
   - **A group of spaces** (proposed), such as Work, Friends or Personal. You choose the groups and which spaces belong to them.
   - **All spaces** (decided 2026-12-28): general preferences, such as "keep answers short". The agent may suggest a group or All spaces, but a memory only gets that wider scope when you confirm it.
 - **Which memories are used:** when replying in a space, the agent considers only memories scoped to that space, its groups or All spaces, and pinned ones among them go into every prompt. If two conflict, the narrower scope wins: space, then group, then All spaces.
+  - **Triggers** (the owner's idea, built 2026-12-31): each memory can hold words that call for it. The code compares them with the question, gives each memory a strength and passes on only those that fit. It matches words, not meaning; embeddings could add that later. See [`agent/README.md`](../agent/README.md#triggers).
 - **Group membership** (proposed): one small object per joined space in the home space, holding the space's id, name and groups. You can edit it in Anytype, and it lets the code match a Scope option to the right space after a rename.
 - **To check before building:**
-  - Can the bot's API key create types, properties and objects in the home space as an Editor? It could in the test space (Phase 1b); check it in the real one.
+  - ~~Can the bot's API key create types, properties and objects in the home space as an Editor?~~ Yes (2026-12-31).
   - Can a new bot edit the types and objects an earlier bot created? Expected for an Editor, not tested.
   - Can a memory link to objects and messages in another space? If not, store their links as text or URLs.
 - **To decide:** whether a space can be in more than one group, and which memories the agent may use when you message it in the private chat itself (only you can see those replies, so probably all of them).

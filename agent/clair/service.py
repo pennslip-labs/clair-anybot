@@ -7,12 +7,14 @@ import os
 import sqlite3
 import threading
 import time
+import traceback
 
 from .chat import ChatError
 
 MAX_ATTEMPTS = 2  # for a message that keeps ending the service
 STATUS_EVERY = 5  # seconds; Anytype hides a status line that isn't renewed
 GAVE_UP = "Something went wrong each time I tried to answer this, so I stopped trying. Nothing in Anytype was changed. Please ask in another way."
+FAILED = "Something went wrong while I worked on this message, and it is a fault in me, not in what you wrote. The details are in my log."
 NO_TEXT = "I can only read text messages for now."
 
 
@@ -62,9 +64,12 @@ class Checkpoint:
 
 
 class Service:
-    def __init__(self, chat, checkpoint, respond, idle=lambda: None, log=lambda text: None):
-        """respond(question) -> the text to post. idle() runs at the start and after answering: time to prepare."""
+    def __init__(self, chat, checkpoint, respond, idle=lambda: None, log=lambda text: None, command=lambda message, round: None):
+        """respond(question) -> the text to post. idle() runs at the start and after answering: time to prepare.
+        command(message, round) -> the text to post if the code handles this message itself, else None.
+        round goes up each time the chat is read, so messages with the same one were all sent before any of their replies."""
         self._chat, self._checkpoint, self._respond, self._idle, self._log = chat, checkpoint, respond, idle, log
+        self._command, self._round = command, 0
         self._unsent = {}  # message id -> answer that couldn't be posted yet
 
     def reconnect(self, chat, respond, idle):
@@ -84,6 +89,7 @@ class Service:
         while True:
             seen = self._checkpoint.state(self._chat.space_id)
             messages = self._chat.messages(seen or "")
+            self._round += 1
             answered = {m.reply_to for m in messages if self._chat.from_bot(m)}
             if seen is None:  # the first time: whatever came after the bot's last message
                 last = max((m.order for m in messages if self._chat.from_bot(m)), default="")
@@ -110,7 +116,15 @@ class Service:
         else:
             self._log("got a message, working on it")
             with _Status(self._chat, "Looking things up…"):
-                text = self._respond(message.text)
+                try:
+                    text = self._command(message, self._round)
+                    if text is None:
+                        text = self._respond(message.text)
+                except ChatError:  # the connection, or the space isn't private any more
+                    raise
+                except Exception:  # one message must not stop the service
+                    self._log("Error:\n" + traceback.format_exc())
+                    text = FAILED
         self._unsent[message.id] = text
         self._chat.reply(message, text)
         del self._unsent[message.id]

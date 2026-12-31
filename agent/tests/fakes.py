@@ -50,6 +50,9 @@ class FakeKB:
     def overview(self, brief=False):
         return 'Space "Home":\n- Task (4)'
 
+    def recall(self, question):
+        return "", []
+
     def tools(self):
         return TOOLS
 
@@ -191,7 +194,7 @@ class FakeServer:
                 except OSError:
                     pass  # the client gave up (timeout tests)
 
-            do_GET = do_POST = do_DELETE = _serve
+            do_GET = do_POST = do_PATCH = do_DELETE = _serve
 
             def log_message(self, *a):
                 pass

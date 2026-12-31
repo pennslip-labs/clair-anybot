@@ -1,6 +1,6 @@
 # The agent
 
-Answers questions from your Anytype spaces with a local model. Phase 2 of [the roadmap](../notes/ROADMAP.md): **read-only**. It answers in the terminal, or in your Direct Channel with the bot (#14, first real message answered 2026-12-30).
+Answers questions from your Anytype spaces with a local model. Phase 2 of [the roadmap](../notes/ROADMAP.md): it changes nothing in the spaces it reads. It answers in the terminal or in an Anytype chat, and keeps [memories](#memories) in a home space you choose (start of Phase 3).
 
 Python 3.10 or newer (tested on 3.13 and 3.15), standard library only.
 
@@ -11,6 +11,7 @@ Needs [Ollama](https://ollama.com) with `qwen3.5:4b` pulled, and the anytype-cli
 cd agent
 export ANYTYPE_API_KEY=...        # the bot's key; read from the environment only
 python3 -m clair check            # can the model and the bot be used?
+python3 -m clair setup            # choose the home space (needed for memories)
 python3 -m clair ask "When is my passport due?"
 ```
 
@@ -33,8 +34,95 @@ The exit code is 0 when the model answered, 1 when it didn't and 2 when the comm
 
 Without `--space` it reads **every space the bot has joined**. With it, the other spaces aren't read at all.
 
+## The home space
+The space where the agent keeps what is its own: its Memory type and your memories. It isn't searched when answering.
+
+1. In Anytype, make a new space and add only the bot to it, as Editor.
+2. Run `python3 -m clair setup` and pick it from the list. Only spaces that you own, with just you and the bot in them, can be picked. Pick one made for this.
+
+`setup` creates the Memory type there and saves the choice in `~/.config/clair/config.json`, with your identity (so `CLAIR_OWNER` isn't needed) and the keyword. It never saves the API key. Run it again to choose another space; memories aren't moved. `--home NAME` skips the list, and `--keyword WORD` changes the word that starts a memory.
+
+`serve` then answers in the home space's chat. `serve --chat-space ""` uses the Direct Channel instead.
+
+## Memories
+In the chat, start a message with the keyword:
+
+| You send | What happens |
+|---|---|
+| `remember: in pennslip-labs, Impact is the priority and I1 is the highest` | Clair shows what it understood and where it applies |
+| `yes` or `no` | Saves it or drops it. Nothing is saved without a yes |
+| `trigger: tasks, effort` | Changes only the trigger. `add trigger: to-do` adds to it, `trigger: always` clears it |
+| `space: pennslip-labs` | Changes only where it applies (`all` for every space) |
+| `memory: sort easy tasks first` | Changes only what it says |
+| `remember` | Lists what is saved, numbered, and says if something can't be used and why |
+| `remember 2` | Opens saved memory 2, to change it with the same lines |
+
+`remember that ...` works too. There are three kinds:
+
+| Kind | What the code does with it |
+|---|---|
+| **Property meaning** | "Priority is High" finds Impact I1 in that space. The model also sees `Impact (= priority) [I1 (= high), ...]` |
+| **Leave out a space** | Skips it in searches unless the model passes its name, and says so in the result |
+| **Note** (anything else) | Gives the model your own words: with a [trigger](#triggers), only for questions that fit it; without one, for every question. Whether it follows them depends on the model |
+
+- **The code spots the keyword and does the writing.** The model only fills in a draft, with one tool that writes nothing. Text inside objects can't create a memory.
+- **The names must exist.** The code checks the space, property and options when drafting and each time it reads the memory.
+- **A second memory about the same property or space, or a note in the same words, replaces the first,** and Clair says so before you confirm.
+- **Changing one part** works on the draft that waits for your yes, else on the memory you opened or saved last. You can send several lines at once, and `change the trigger to ...` works too. It takes a yes like any draft. No model is needed, except for `memory:` on a property meaning or a left-out space, because its parts have to be worked out again.
+- **One property per memory.** If you name another property with options in the same message, Clair says that it isn't in the memory.
+- **A new `remember:` drops a draft you hadn't confirmed,** and the reply says so.
+- **A misspelled keyword** such as `renember:` still counts, if a colon follows it.
+- **To delete one,** delete the object in Anytype. You can edit it there too. It is read again for every question.
+- **A draft is lost if the service restarts** before your yes. Then send it again.
+
+### Triggers
+A trigger says when a memory matters: words, phrases or a short description, separated by commas or "or". Clair suggests one for a note and shows it before you confirm. To choose it yourself, end the message with it:
+
+`remember: Acme always pays a month late. Trigger: Acme, late payment`
+
+Notes about how to answer get none, so they are used for every question. `Trigger: always` does the same for any note.
+
+For each question the code (`clair/triggers.py`, no model) compares the words with every trigger and gives each memory a strength:
+
+| Strength | What happens |
+|---|---|
+| 90% or more | Given to the model as a strong match |
+| 60 to 89% | Given as a possible match, to use only if it fits |
+| Less | Not given |
+
+- **The best phrase counts.** Its strength is the share of its words found in the question, in any order. Three found words are enough for a longer description. Words like "when", "ask" and "about" don't count.
+- **Endings and small typos are matched** (invoices, invoice). Synonyms aren't: a trigger "invoice" doesn't match "bill", so add both. Endings and ignored words are English only.
+- **At most 5 memories,** closest first, go with one question. They are added to the question, not the instructions, so the preloaded instructions stay the same.
+- **Property meanings and left-out spaces always work in searches,** whatever their trigger. On a property meaning a trigger also points it out to the model; on a left-out space it does nothing.
+- **To see the strengths,** use `ask --verbose` or `--record`. The chat service logs only the percentages.
+
+### The Memory type
+`setup` creates it in the home space, and adds a property that an older version of it lacks. Its properties are for finding memories; what a memory says is in the object's body.
+
+| Property | For |
+|---|---|
+| Kind | Property meaning, Leave out a space, or Note |
+| Applies to | One space, or All spaces. It can hold several values, ready for groups of spaces: Anytype can't change a property's format later. Until groups are built, a memory with more than one isn't used, and `remember` says so |
+| Trigger | The words that call for the memory. Empty: a note is used for every question |
+| Tag, Creation date, Last modified date | Anytype's own. Clair doesn't set tags, so they are yours to use |
+| Space id (hidden) | Finds the space after a rename |
+
+**Changing several at once:** the type's table shows Kind, Applies to, Trigger, Tag and the last change, and you can edit the cells there without opening a memory. On the desktop, select several rows and use Edit Properties in their menu (found in the app's code, not tried). `setup` makes every space you own or share an option of Applies to; run it again after joining a space. It sets the columns only when it creates the type, so your own changes to the table stay. What a memory says is in its body, so that can't be changed in the table.
+
+The body of a note is your own words. The body of a property meaning is:
+
+```
+- Property: Impact
+- Also called: priority
+- I1 = high
+## In your words
+> Impact is the priority and I1 is the highest
+```
+
+Clair reads the lines above the first heading, so keep them there and in this form when you edit them. Other sections you add are ignored, and are lost if you later confirm a replacement in the chat. A memory has no title: the type uses Anytype's note layout, and lists show its first words.
+
 ## Chat
-`serve` answers your messages in your Direct Channel with the bot. Create the channel first: open the bot's profile in Anytype and click Connect or Send message.
+Without a home space, `serve` answers your messages in your Direct Channel with the bot. Create the channel first: open the bot's profile in Anytype and click Connect or Send message.
 
 ```
 python3 -m clair serve            # without CLAIR_OWNER it lists who the owner can be, and stops
@@ -47,7 +135,7 @@ python3 -m clair serve            # Ctrl+C stops it
 **If your messages never reach the bot,** look in the output of `anytype serve` for "space is offloaded: space is missing". On 2026-12-30 that stopped the Direct Channel until the owner tapped Connect again and sent a new message.
 
 - **Only the owner gets answers.** The code compares the author's member id in that channel with the owner's, before the model sees anything. If they don't match exactly, there is no reply.
-- **It only writes in that channel:** replies and the status line. Your spaces stay read-only.
+- **It only writes in that chat and the home space:** replies, the status line and memories you confirmed. Your other spaces stay read-only.
 - **Each message is answered once, oldest first,** also those sent while it was off. The first time, it starts after the bot's last message in the chat.
 - **Each question stands alone.** It doesn't remember earlier messages yet (Phase 3).
 - `--space`, `--model` and `--prompt` (before `serve`), and `--time-limit` and `--record` (after it), work as for `ask`.
@@ -82,6 +170,10 @@ Offline: a scripted fake model, and fake Ollama and Anytype servers. No key need
 | `clair/anytype.py` | A read-only client for Anytype's native MCP (full tier). Only the code uses it |
 | `clair/loop.py` | One question in, always one reply out |
 | `clair/chat.py` | The chat interface, and the Direct Channel behind it |
+| `clair/triggers.py` | How closely a question fits a memory's trigger |
+| `clair/memory.py` | Memories: the draft, the yes, and the home space they are written to |
+| `clair/settings.py` | What `setup` saves |
+| `clair/rest.py` | Requests to the REST API, for the chat and the home space |
 | `clair/service.py` | The queue and the checkpoint: what is still to be answered |
 | `clair/prompt.py` | The full and short system prompts, and the choice between them |
 | `clair/__main__.py` | The terminal commands |

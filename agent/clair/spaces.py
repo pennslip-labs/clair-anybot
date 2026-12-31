@@ -5,15 +5,20 @@ The model then says what it wants in plain names; the code finds the real names,
 values, searches every space, filters, counts, and returns each match with its values.
 """
 import json
-from dataclasses import dataclass, field
+import re
+from dataclasses import dataclass, field, replace
 from itertools import zip_longest
 
 from .anytype import Refused
 from .knowledge import KnowledgeError
+from .memory import LEAVE_OUT, MEANING, NOTE
 from .names import CONDITIONS, BadInput, Test, as_date, as_list, is_empty, match, norm
+from .triggers import ENOUGH, STRONG, phrases, strength
 
 SHOWN = 25  # most matches listed in one result
 OVERVIEW_CHARS, BRIEF_CHARS = 4500, 1800  # in the full and the short prompt
+NOTES_CHARS = 1500  # all notes without a trigger together, on top of that
+RECALLED, RECALLED_CHARS = 5, 1500  # most memories given with one question, and their length together
 # On every object and rarely asked about. They still work in `where`.
 HIDDEN = {"name", "added_date", "backlinks", "created_by", "created_date", "created_in_context", "creator", "last_message_date",
           "last_modified_by", "last_modified_date", "last_modified_via", "last_opened_date", "links", "origin", "resolved_layout", "type"}
@@ -45,6 +50,8 @@ class Property:
     name: str
     format: str
     options: list[str] | None = None  # only for selects
+    alias: str = ""  # from a memory: what the user calls it
+    meanings: dict = field(default_factory=dict)  # from a memory: option -> what it means
 
 
 @dataclass
@@ -61,11 +68,16 @@ class Space:
     name: str
     types: list[Type] = field(default_factory=list)
     properties: list[Property] = field(default_factory=list)
+    left_out: bool = False  # from a memory: search it only when the user names it
 
 
 def _line(text, most=80):
     text = " ".join(str(text).split())
     return text if len(text) <= most else text[:most] + "…"
+
+
+def _word(text):
+    return norm(text).removesuffix("est")  # highest and high
 
 
 def _find(name, things, cutoff=0.75):
@@ -81,9 +93,10 @@ def _find(name, things, cutoff=0.75):
 
 
 class AnytypeSpaces:
-    def __init__(self, client, only=None, skip=()):
+    def __init__(self, client, only=None, skip=(), memories=()):
         """only: names of the spaces to use; the others are not read at all. None means every space.
-        skip: ids of spaces to leave out (the chat with the bot isn't part of the user's knowledge base)."""
+        skip: ids of spaces to leave out (the chat with the bot isn't part of the user's knowledge base).
+        memories: what the user asked to remember. Those that don't fit are listed in `unused`, with the reason."""
         self._api = client
         self._numbers = {}  # object id -> number; a number never changes during a conversation
         self._objects = []  # number - 1 -> (Space, object id)
@@ -97,6 +110,12 @@ class AnytypeSpaces:
                 raise KnowledgeError(f'the bot has no space named "{missing[0]}". It has: {", ".join(str(r.get("name")) for r in rows)}')
             rows = [r for r in rows if r.get("name") in only]
         self.spaces = [self._load(r) for r in rows]
+        self.memories, self.unused, self._notes, self._on_trigger = list(memories), [], [], []
+        for m in self.memories:
+            try:
+                self._apply(self.check_memory(m), only)
+            except (BadInput, Refused) as e:
+                self.unused.append((m, _line(e, 200)))
 
     # ------------------------------------------------------------- what exists
     def _load(self, row):
@@ -126,11 +145,113 @@ class AnytypeSpaces:
             prop.options = [o["name"] for o in self._api.rows("list_property_options", space_id=space.id, key=prop.key)[0]]
         return prop.options
 
+    # ---------------------------------------------------------------- memories
+    def _space(self, name):
+        part = [s for s in self.spaces if norm(name) in norm(s.name) or s.id == name]
+        space = _find(name, self.spaces) or (part[0] if len(part) == 1 else None)
+        if space is None:
+            raise BadInput(f'there is no space "{name}". Spaces: {", ".join(s.name for s in self.spaces)}')
+        return space
+
+    def check_memory(self, m):
+        """The same memory with the real names of what it is about. Raises BadInput if something doesn't exist."""
+        if m.kind not in (MEANING, LEAVE_OUT, NOTE):
+            raise BadInput(f'it has no known kind ("{m.kind}")')
+        if m.several:  # never quietly use only one of them
+            raise BadInput(f"it applies to several ({', '.join(m.several)}), and groups of spaces aren't supported yet")
+        if m.kind == NOTE and not m.words:
+            raise BadInput("it has no text")
+        if m.trigger and not phrases(m.trigger):
+            raise BadInput("its trigger has no words")
+        if m.space or m.space_id:  # by name first, because the user can change that; the id is for a renamed space
+            named = [s for s in self.spaces if s.name == m.space]
+            renamed = [s for s in self.spaces if s.id == m.space_id]
+            space = named[0] if len(named) == 1 else renamed[0] if renamed else self._space(m.space or m.space_id)
+        elif m.kind == NOTE:
+            return m
+        else:
+            having = [s for s in self.spaces if m.kind == MEANING and _find(m.property, s.properties, 0.99)]
+            if len(having) != 1:
+                raise BadInput("it doesn't say which space it is about")
+            space = having[0]
+        m = replace(m, space=space.name, space_id=space.id)
+        if m.kind != MEANING:
+            return m
+        prop = _find(m.property, space.properties) if m.property else None
+        if prop is None:
+            raise BadInput(f'{space.name} has no property "{m.property}". Properties: {", ".join(p.name for p in space.properties if p.key not in HIDDEN)}')
+        values, options = {}, self._options(space, prop) or []
+        for option, means in m.values.items():
+            real = match(option, options, 0.99)
+            if real is None:
+                raise BadInput(f'"{prop.name}" has no option "{option}". Its options: {", ".join(options) or "none"}')
+            values[real] = means
+        alias = "" if norm(m.alias) == norm(prop.name) else m.alias
+        if not alias and not values:
+            raise BadInput(f'it doesn\'t say what "{prop.name}" or its options mean')
+        return replace(m, property=prop.name, alias=alias, values=values)
+
+    def also_named(self, m, text):
+        """Other properties with options that a text about a property names: one memory can't hold them too."""
+        space = next(s for s in self.spaces if s.id == m.space_id)
+        own = {p.key: p for t in space.types if t.count for p in t.properties if p.options and p.name != m.property}.values()
+        return [p.name for p in own if re.search(rf"(?<!\w){re.escape(p.name)}(?!\w)", text, re.I)]
+
+    def _apply(self, m, only):
+        if m.trigger and m.kind != LEAVE_OUT:
+            self._on_trigger.append(m)
+        if m.kind == NOTE and m.trigger:
+            return
+        if m.kind == NOTE:
+            if sum(map(len, self._notes)) + len(m.words) > NOTES_CHARS:
+                raise BadInput("there are too many notes to use them all")
+            self._notes.append("- " + self._told(m))
+            return
+        space = next(s for s in self.spaces if s.id == m.space_id)
+        if m.kind == LEAVE_OUT:
+            space.left_out = not only  # a space named when starting clair is always used
+        else:
+            prop = _find(m.property, space.properties)
+            prop.alias, prop.meanings = m.alias, m.values
+
+    @staticmethod
+    def _told(m):
+        return _line(m.describe(), 500) + (f' (about the space "{_line(m.space)}")' if m.space and m.kind == NOTE else "")
+
+    def recall(self, question):
+        """What the user asked to remember that this question calls for, closest first: (text for the model, what was picked).
+        It goes with the question, not into the overview, so the preloaded instructions stay the same."""
+        fits = [(strength(m.trigger, question), m) for m in self._on_trigger]
+        fits = sorted((f for f in fits if f[0] >= ENOUGH), key=lambda f: (-f[0], not f[1].space))  # one space before all spaces
+        lines, picked, left = [], [], RECALLED_CHARS
+        for fit, m in fits:
+            line = f"- {'Strong' if fit >= STRONG else 'Possible'} match: {self._told(m)}"
+            given = len(lines) < RECALLED and len(line) <= left
+            if given:
+                lines.append(line)
+                left -= len(line)
+            picked.append({"id": m.id, "memory": m.describe(), "trigger": m.trigger, "strength": fit, "given": given})
+        return "\n".join(lines), picked
+
+    def names_for(self, text):
+        """The properties and options of the spaces named in a text, or of all of them."""
+        lines = []
+        for space in [s for s in self.spaces if norm(s.name) in norm(text)] or self.spaces:
+            kept = {p.key: p for t in space.types if t.count for p in t.properties}.values()
+            lines.append(f'Space "{_line(space.name)}": ' + "; ".join(self._describe(p, 12) for p in sorted(kept, key=lambda p: p.options is None)))
+        most = OVERVIEW_CHARS // len(lines) if lines else 0
+        return "\n".join(_line(ln, most) for ln in lines)
+
+    # ---------------------------------------------------------------- overview
     def overview(self, brief=False):
         # No object counts: with them, every object the user adds would make the model reread the prompt.
         lines, more = [], []
         left, options = (BRIEF_CHARS, 6) if brief else (OVERVIEW_CHARS, 12)
-        for space in self.spaces:
+        for space in sorted(self.spaces, key=lambda s: s.left_out):
+            if space.left_out:
+                lines.append(f'Space "{_line(space.name)}" (left out of searches, unless the user names it and you pass it as space): '
+                             + (", ".join(_line(t.name) for t in space.types if t.count) or "no objects"))
+                continue
             lines.append(f'Space "{_line(space.name)}":')
             used = sorted((t for t in space.types if t.count), key=lambda t: (-t.count, t.name))
             for t in used:
@@ -146,14 +267,17 @@ class AnytypeSpaces:
             if not used:
                 lines.append("- no objects")
         lines += [f"Warning: the space {w}. Tell the user if it matters for the answer." for w in self.warnings]
+        if self._notes:
+            lines += ["", "The user asked you to remember:", *self._notes]
         return "\n".join(lines) or "There are no spaces."
 
     @staticmethod
     def _describe(p, most):
+        name = _line(p.name) + (f" (= {_line(p.alias, 40)})" if p.alias else "")
         if p.options is not None:
-            shown = ", ".join(_line(o, 40) for o in p.options[:most]) + (f", … {len(p.options)} in all" if len(p.options) > most else "")
-            return f"{_line(p.name)} [{shown}]"
-        return _line(p.name) + ("" if p.format == "text" else f" ({p.format})")
+            shown = ", ".join(_line(o, 40) + (f" (= {_line(p.meanings[o], 40)})" if o in p.meanings else "") for o in p.options[:most]) + (f", … {len(p.options)} in all" if len(p.options) > most else "")
+            return f"{name} [{shown}]"
+        return name + ("" if p.format == "text" else f" ({p.format})")
 
     # ------------------------------------------------------------------- tools
     def tools(self):
@@ -167,18 +291,17 @@ class AnytypeSpaces:
 
     def _search(self, arguments):
         words, type_name, space_name, where = self._arguments(arguments)
-        spaces = self.spaces
         if space_name:
-            part = [s for s in spaces if norm(space_name) in norm(s.name) or s.id == space_name]
-            space = _find(space_name, spaces) or (part[0] if len(part) == 1 else None)
-            if space is None:
-                raise BadInput(f'there is no space "{space_name}". Spaces: {", ".join(s.name for s in spaces)}')
-            spaces = [space]
+            spaces, left_out = [self._space(space_name)], []
+        else:
+            left_out = [s for s in self.spaces if s.left_out]
+            spaces = [s for s in self.spaces if not s.left_out]
+        without = [f"Left out, as the user asked before: {', '.join(s.name for s in left_out)}. To search it, pass it as space."] if left_out else []
         if type_name and not any(_find(type_name, s.types) for s in spaces):
             known = dict.fromkeys(t.name for s in spaces for t in s.types if t.count)
-            raise BadInput(f'there is no type "{type_name}". Types: {", ".join(known)}')
+            raise BadInput(f'there is no type "{type_name}". Types: {", ".join(known)}' + "".join("\n" + w for w in without))
 
-        found, notes, problems = [], [], []
+        found, notes, problems = [], list(without), []
         for space in spaces:
             try:
                 matches = self._search_space(space, words, type_name, where, notes)
@@ -244,7 +367,8 @@ class AnytypeSpaces:
         tests = []
         for w in where:
             prop = self._property(space, types, type_name, str(w["property"]), notes)
-            test = Test(prop.name, prop.format, self._options(space, prop), w.get("condition"), w.get("value"))
+            options = self._options(space, prop)
+            test = Test(prop.name, prop.format, options, w.get("condition"), self._real_options(space, prop, w.get("value"), notes))
             tests.append((prop, test))
             if not type_name and prop.key not in HIDDEN:
                 types = [t for t in types if prop in t.properties] or types
@@ -264,11 +388,30 @@ class AnytypeSpaces:
         return [(r, t) for r, t in rows if all(test.matches(self._stored(space, r, p)) for p, test in tests)]
 
     @staticmethod
+    def _real_options(space, prop, value, notes):
+        """The value with the user's own words, such as "high", turned into the options they stand for."""
+        if not prop.meanings:
+            return value
+        out = []
+        for v in as_list(value):
+            hits = [] if match(v, prop.options, 0.99) else [o for o, means in prop.meanings.items() if _word(means) == _word(v)]
+            out += hits or [v]
+            if hits:
+                notes.append(f'In {space.name}, "{v}" is {prop.name} {" or ".join(hits)}.')
+        return out
+
+    @staticmethod
     def _property(space, types, type_name, name, notes):
         own = list({p.key: p for t in types for p in t.properties}.values())
         everywhere = [Property("name", "Name", "text")] + [p for p in space.properties if p.key != "name"]
         # A clear match anywhere beats a guess at a typo.
-        prop = _find(name, own, 0.99) or _find(name, everywhere, 0.99) or _find(name, own)
+        prop = _find(name, own, 0.99)
+        if prop is None:  # what the user calls it, from a memory
+            called = [p for p in own or space.properties if p.alias and norm(p.alias) == norm(name)]
+            if len(called) == 1:
+                notes.append(f'In {space.name}, "{name}" is the property {called[0].name}.')
+                return called[0]
+        prop = prop or _find(name, everywhere, 0.99) or _find(name, own)
         if prop is None:
             raise BadInput(f'{type_name or "nothing"} in {space.name} has no property "{name}". '
                            f'Properties: {", ".join(p.name for p in own) or "none"}')

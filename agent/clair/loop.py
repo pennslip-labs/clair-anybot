@@ -18,6 +18,8 @@ NO_TOOLS = ("(The tools stopped working. Reply to me now in plain language using
 
 READ_ONLY_NOTE = "(Nothing was changed: I can only read your spaces for now.)"
 NO_LOOKUP_NOTE = "(I couldn't look anything up in Anytype for this reply, so don't rely on it.)"
+REMEMBERED = ("(I asked you to remember these before. They were picked by the words in my question, the closest first. "
+              "Use a strong match. Use a possible match only if it fits what I ask.)")
 
 RESERVED_TOKENS = 2500  # tools, question, thinking and answer
 CHARS_PER_TOKEN = 3  # low on purpose: object JSON takes more tokens than prose
@@ -44,6 +46,7 @@ class Turn:
     prompting: str = ""  # how the model got its instructions: PRELOADED, SHORT or FULL
     reply: str = ""
     by_model: bool = False  # False: the code wrote the reply because the model didn't
+    memories: list[dict] = field(default_factory=list)  # picked by their triggers, with their strength
     calls: list[Call] = field(default_factory=list)
     problem: str = ""  # why the model didn't answer, for the log
     model_seconds: list[float] = field(default_factory=list)  # per response
@@ -120,8 +123,10 @@ def _run(model, kb, question, turn, max_steps, deadline, on_call, instructions):
     gate = ToolGate(kb)
     instructions = instructions or full(kb, gate.tools)
     turn.system_prompt, turn.prompting = instructions.system, instructions.method
-    tools, budget, asked_again = instructions.tools, _ResultBudget(model.context_tokens, turn.system_prompt), False
-    messages = [{"role": "system", "content": turn.system_prompt}, {"role": "user", "content": question}]
+    remembered, turn.memories = kb.recall(question)
+    asked = f"{REMEMBERED}\n{remembered}\n\n{question}" if remembered else question
+    tools, budget, asked_again = instructions.tools, _ResultBudget(model.context_tokens, turn.system_prompt + asked), False
+    messages = [{"role": "system", "content": turn.system_prompt}, {"role": "user", "content": asked}]
     for step in range(1, max_steps + 1):
         if step == max_steps and step > 1:
             # The tools stay in the request: taking them out makes the model reread the whole prompt.
@@ -167,6 +172,11 @@ def _chat(turn, model, messages, tools, deadline):
         return model.chat(messages, tools, remaining)
     finally:
         turn.model_seconds.append(round(time.monotonic() - began, 1))
+
+
+def describe_memories(turn):
+    """One line about the memories picked for a question, for a log. "" if there were none."""
+    return "Memories by trigger: " + ", ".join(f"{m['strength']:.0%}" + ("" if m["given"] else " (no room)") for m in turn.memories) if turn.memories else ""
 
 
 def describe_call(call):
