@@ -12,7 +12,8 @@ import traceback
 from .chat import ChatError
 
 MAX_ATTEMPTS = 2  # for a message that keeps ending the service
-STATUS_EVERY = 5  # seconds; Anytype hides a status line that isn't renewed
+STATUS_EVERY = 2  # seconds, as Anytype advises; its apps hide a status line that isn't renewed for 10
+MARK_AFTER = 1  # seconds; quicker answers need no mark on the message
 GAVE_UP = "Something went wrong each time I tried to answer this, so I stopped trying. Nothing in Anytype was changed. Please ask in another way."
 FAILED = "Something went wrong while I worked on this message, and it is a fault in me, not in what you wrote. The details are in my log."
 NO_TEXT = "I can only read text messages for now."
@@ -71,6 +72,7 @@ class Service:
         self._chat, self._checkpoint, self._respond, self._idle, self._log = chat, checkpoint, respond, idle, log
         self._command, self._round = command, 0
         self._unsent = {}  # message id -> answer that couldn't be posted yet
+        self._marked = set()  # ids of messages shown as being worked on
 
     def reconnect(self, chat, respond, idle):
         self._chat, self._respond, self._idle = chat, respond, idle
@@ -106,16 +108,16 @@ class Service:
                 return count
 
     def _answer(self, message):
-        began, text = time.monotonic(), self._unsent.get(message.id)
+        began, text, attempts = time.monotonic(), self._unsent.get(message.id), 0
         if text is not None:
             pass  # answered already, only the posting failed
-        elif self._checkpoint.begin(message.id) >= MAX_ATTEMPTS:
+        elif (attempts := self._checkpoint.begin(message.id)) >= MAX_ATTEMPTS:
             text = GAVE_UP
         elif not message.text.strip():
             text = NO_TEXT
         else:
             self._log("got a message, working on it")
-            with _Status(self._chat, "Looking things up…"):
+            with _Status(self._chat, "Looking things up…", lambda: self._mark(message)):
                 try:
                     text = self._command(message, self._round)
                     if text is None:
@@ -127,23 +129,33 @@ class Service:
                     text = FAILED
         self._unsent[message.id] = text
         self._chat.reply(message, text)
+        if message.id in self._marked or attempts:  # an earlier attempt that crashed can have left its mark
+            self._chat.mark(message, False)
+            self._marked.discard(message.id)
         del self._unsent[message.id]
         self._checkpoint.done(message.id)
         self._log(f"answered a message in {time.monotonic() - began:.0f} s")
 
+    def _mark(self, message):
+        self._marked.add(message.id)
+        self._chat.mark(message, True)
+
 
 class _Status:
-    """Keeps the status line up while the model works."""
+    """Keeps the status line up while the model works, and calls mark() once if that takes a while."""
 
-    def __init__(self, chat, text):
-        self._chat, self._text, self._stop = chat, text, threading.Event()
+    def __init__(self, chat, text, mark):
+        self._chat, self._text, self._mark, self._stop = chat, text, mark, threading.Event()
         self._thread = threading.Thread(target=self._run, daemon=True)
 
     def _run(self):
-        while True:
+        self._chat.status(self._text)
+        if self._stop.wait(MARK_AFTER):
+            return
+        self._mark()
+        while not self._stop.is_set():
             self._chat.status(self._text)
-            if self._stop.wait(STATUS_EVERY):
-                return
+            self._stop.wait(STATUS_EVERY)
 
     def __enter__(self):
         self._thread.start()

@@ -93,7 +93,7 @@ The bot can read every space it has joined, so without these rules anyone who ca
 
 ## Phase 3: Memory and retrieval
 
-> Tracked in GitHub issues: #17, #18.
+> Tracked in GitHub issues: #17, #18, #25 (several chats in the home space).
 
 - **Where memories live (decided 2026-12-31):** in the **home space**, an ordinary space that you own and the bot joins, with nobody else in it. It is the only place for memories, summaries, records and group settings. This replaces the Direct Channel (decided 2026-12-28), which belongs to one pair of accounts: a new bot would get a new, empty one, and everything would have to be moved.
   - **Replacing the bot:** remove the old bot from the home space, invite the new one as Editor, and run the service with its key. The memories stay where they are. Remove the old one first, because the code refuses a space with three members.

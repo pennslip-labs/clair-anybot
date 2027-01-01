@@ -1,7 +1,7 @@
 """The chat side: the owner's Direct Channel with the bot, or a space with only the two of them,
 through Anytype's REST API v2.
 
-It can read this one chat, post replies and set the status line there, and nothing else.
+It can read this one chat, and post replies, set the status line and mark messages there, and nothing else.
 """
 import http.client
 import urllib.error
@@ -13,6 +13,7 @@ from .web import open_stream
 
 MAX_TEXT = 7900  # UTF-16 units; the server's limit is 8000
 MAX_PAGES = 10
+WORKING = "👀"  # the reaction on a message being worked on
 
 
 @dataclass
@@ -42,6 +43,9 @@ class Chat(Protocol):
 
     def status(self, text: str) -> None:
         """Show what the bot is doing. Never raises."""
+
+    def mark(self, message: Message, on: bool) -> None:
+        """Show on the message itself that it is being worked on, or stop showing it. Never raises."""
 
 
 def _fit(text):
@@ -144,5 +148,15 @@ class DirectChannel(Rest):
     def status(self, text):
         try:
             self._send("POST", self._chat + "/status", {"text": text}, timeout=5)
+        except ChatError:
+            pass
+
+    def mark(self, message, on):
+        """A reaction, because Anytype's Android app doesn't show the status line (checked in 0.50.7)."""
+        try:
+            for _ in range(2):  # the server only toggles, so a mark left by a crash can make the first go the wrong way
+                result = self._send("POST", f"{self._chat}/messages/{message.id}/reactions", {"emoji": WORKING}, timeout=5)
+                if result.get("added") is on:
+                    return
         except ChatError:
             pass

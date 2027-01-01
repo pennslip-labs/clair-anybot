@@ -135,7 +135,8 @@ python3 -m clair serve            # Ctrl+C stops it
 **If your messages never reach the bot,** look in the output of `anytype serve` for "space is offloaded: space is missing". On 2026-12-30 that stopped the Direct Channel until the owner tapped Connect again and sent a new message.
 
 - **Only the owner gets answers.** The code compares the author's member id in that channel with the owner's, before the model sees anything. If they don't match exactly, there is no reply.
-- **It only writes in that chat and the home space:** replies, the status line and memories you confirmed. Your other spaces stay read-only.
+- **You can see that it is working.** After a second it puts 👀 on your message, and takes it off once the answer is posted. It also sends Anytype's status line ("Looking things up…" with moving dots), which the desktop and iOS code shows. The Android app can't show it (0.50.7 has no code for it), which is why there is a reaction too.
+- **It only writes in that chat and the home space:** replies, the status line, the 👀 and memories you confirmed. Your other spaces stay read-only.
 - **Each message is answered once, oldest first,** also those sent while it was off. The first time, it starts after the bot's last message in the chat.
 - **Each question stands alone.** It doesn't remember earlier messages yet (Phase 3).
 - `--space`, `--model` and `--prompt` (before `serve`), and `--time-limit` and `--record` (after it), work as for `ask`.

@@ -2,7 +2,9 @@
 import json
 import os
 import tempfile
+import time
 import unittest
+from unittest import mock
 
 from clair.chat import ChatError, DirectChannel, Message
 from clair.service import FAILED, GAVE_UP, NO_TEXT, Checkpoint, Service, keep_trying
@@ -16,13 +18,14 @@ class FakeChat:
     space_id, space_name = "dm", "Sam"
 
     def __init__(self, *messages):
-        self.all, self.posted, self.broken, self.statuses = list(messages), [], 0, []
+        self.all, self.posted, self.broken, self.statuses, self.marks = list(messages), [], 0, [], []
 
     def from_owner(self, m): return m.author_id == OWNER
     def from_bot(self, m): return m.author_id == ME
     def messages(self, after): return sorted(self.all, key=lambda m: m.order)
     def changes(self): yield
     def status(self, text): self.statuses.append(text)
+    def mark(self, m, on): self.marks.append((m.id, on, len(self.posted)))
 
     def reply(self, m, text):
         if self.broken:
@@ -55,6 +58,23 @@ class QueueTest(unittest.TestCase):
         s.follow()
         self.assertEqual(chat.posted, [("a", "A: first"), ("b", "A: second")])
         self.assertTrue(chat.statuses)
+
+    def test_a_slow_answer_is_marked_until_it_is_posted_and_a_quick_one_is_not(self):
+        chat = FakeChat(msg("slow", 1, text="slow"), msg("quick", 2))
+        chat.broken = 1
+        s = self.service(chat, lambda q: time.sleep(0.3 if q == "slow" else 0) or "x")
+        with mock.patch("clair.service.MARK_AFTER", 0.1):
+            with self.assertRaises(ChatError):
+                s.catch_up()
+            self.assertEqual(chat.marks, [("slow", True, 0)])
+            s.catch_up()
+        self.assertEqual(chat.marks, [("slow", True, 0), ("slow", False, 1)])
+
+    def test_a_mark_left_by_a_crash_is_taken_away(self):
+        chat = FakeChat(msg("a", 1))
+        self.checkpoint.begin("a")
+        self.service(chat).catch_up()
+        self.assertEqual(chat.marks, [("a", False, 1)])
 
     def test_a_restart_answers_only_what_is_new_even_if_it_belongs_earlier(self):
         chat = FakeChat(msg("a", 1, order=10))
@@ -255,6 +275,19 @@ class DirectChannelTest(unittest.TestCase):
     def test_stream_wakes_on_connecting_and_for_each_message(self):
         with direct_channel(stream=b'id: 1\nevent: message_added\ndata: {}\n\nevent: heartbeat\ndata: {}\n\n') as s:
             self.assertEqual(len(list(DirectChannel("KEY", "ID-sam", s.url).changes())), 2)
+
+    def test_a_mark_ends_up_as_asked_whatever_was_there(self):
+        for first, on, calls in ((True, True, 1), (False, True, 2), (False, False, 1), (True, False, 2)):
+            with self.subTest(first=first, on=on), direct_channel() as s:
+                chat = DirectChannel("KEY", "ID-sam", s.url)
+                with mock.patch.object(chat, "_send", side_effect=[{"added": first}, {"added": not first}]) as send:
+                    chat.mark(msg("m1", 1), on)
+                self.assertEqual(send.call_count, calls)
+                self.assertEqual(send.call_args.args[1:], ("/v2/spaces/dm/chats/main/messages/m1/reactions", {"emoji": "👀"}))
+
+    def test_a_mark_that_fails_is_no_error(self):
+        with direct_channel(post=(500, {"code": "x"})) as s:
+            DirectChannel("KEY", "ID-sam", s.url).mark(msg("m1", 1), True)
 
     def test_only_posts_in_the_owners_channel(self):
         with direct_channel() as s:
