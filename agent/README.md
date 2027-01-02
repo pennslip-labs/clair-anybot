@@ -232,7 +232,7 @@ Replies written by the code come from its own record of the turn: what it search
 ### Tool results are cut to fit
 Ollama silently drops the oldest messages when the context is full. So results share a fixed allowance (what the context leaves after the prompt), and one result can use at most two thirds. A cut result says so, and the model is told to pass that on.
 
-## Records of each answer (planned with the chat service, #14)
+## Records of each answer (planned for Phase 3, #17)
 The chat shows only the answer. `Turn.record()` already holds everything else: the question, the full prompt, each lookup with its result and time, the model and the reply. The chat service doesn't do this yet (use `--record FILE`). It will save one record per answer as an object in your home space, where only you and the bot can see it. To settle then: the bot's key must be able to create types and objects there (untested), and how long to keep records.
 
 ## Write path (designed, not built)

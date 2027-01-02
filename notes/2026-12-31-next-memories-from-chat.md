@@ -44,6 +44,6 @@ Clair doesn't sort search results itself: a note about sort order depends on the
 
 ## Also waiting
 - **Key storage and background service:** a `setup` command that checks the key, saves it privately and picks the owner and the chat space, then `clair.service`. The README's version needs a hand-written `~/.config/clair/env`.
-- **Answer records** as objects in the home space.
+- **Answer records** as objects in the home space (Phase 3 since 2027-01-01).
 - **Speed:** 1 to 2.5 minutes per answer is slow for a chat.
 - **A new bot on a new computer** would answer old messages again (`ROADMAP.md`, Phase 3).
