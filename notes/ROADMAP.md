@@ -58,7 +58,7 @@ Then the rest of Phase 3 (memory and retrieval) and Phase 4 (writes). Step 0 (cl
 The bot can read every space it has joined, so without these rules anyone who can message it could ask about all of them. All checks sit in the agent's code, not the prompt.
 
 - **Only the owner can use the agent (decided 2026-12-28, for the MVP):** only messages from its owner reach the model. The code compares each message's author (`author_id`) with the owner's Anytype identity, set in the config. If the author can't be confirmed, they are treated as someone else.
-  - **Someone else opens a Direct Channel with the bot:** they get one fixed reply, written by the code and not the model, such as "This is a personal agent. Sharing an agent isn't available yet, but it's planned for the future." It is sent once per person, so nobody can use it to flood the bot.
+  - **Someone else messages the bot:** they get no reply (decided 2027-01-01, in place of a fixed message). Clair only watches the owner's chat in the home space, so it doesn't see theirs.
   - **Shared spaces:** the agent doesn't answer there at all.
 - **Chats with the agent are private:** you talk to it in your Direct Channel, not in a shared space, because everyone in a shared chat can read the replies. If the bot's API key can't use the Direct Channel, fall back to a space with only you and the bot in it.
   - **The home space (decided 2026-12-31)** is such a space, and holds everything the agent keeps (see Phase 3). Unlike a Direct Channel, people can be added to it, so the code checks that only the owner and the bot are members, and stops if not. Use an invite link that needs your approval.
@@ -81,7 +81,7 @@ The bot can read every space it has joined, so without these rules anyone who ca
 
 > Tracked in GitHub issues: #14, #15, #16.
 
-- `systemd --user` service watching your Direct Channel with the bot, and sending the fixed reply in anyone else's. It keeps a SQLite checkpoint (`state_id`), answers queued messages oldest first, sets the status line while working and links objects in replies.
+- `systemd --user` service watching your private chat with the bot, and no other. It keeps a SQLite checkpoint (`state_id`), answers queued messages oldest first, sets the status line while working and links objects in replies.
 - **Chat** goes through REST v2 (`messages/stream` with `Last-Event-ID`, `status`). The **model** sees two tools of the agent's own, `search` and `open` (changed 2026-12-29). The code reads the spaces, types, properties and options first, gives them to the model, and makes the exact calls itself through the full tier's read operations. Before that the model used the small tier directly and lost many slow steps to wrong names and formats. On the laptop, seven questions about the test space went from 1,397 s, 50 lookups (12 failed) to 461 s, 9 lookups (none failed), one run each.
 - **Three swappable interfaces:** chat, knowledge base and model. The default model is `qwen3.5:4b` with thinking on.
 - **The user always gets a reply,** whichever model is used: ask once more after an empty answer, then the code writes the reply itself. Raw thinking is never shown.
@@ -89,12 +89,13 @@ The bot can read every space it has joined, so without these rules anyone who ca
 - **Rules from Anytype's agents skill** go into the system prompt (`2026-12-18-agents-skill-review.md`). Check the name of a search result before relying on it, because text search is fuzzy.
 - **Write checks are designed here, switched on in Phase 4.** The checks sit in the agent's code, between the model and the MCP server, so they apply to every model. Choosing a better model won't replace them: every top local model wrote a bad value or made a harmful write at least once. The rules per property type are in #16. In Phase 2 the code refuses every write tool.
 - **Who is asking:** the chat service checks each message's author before the model sees it. Only the owner's messages go to the model; see "Access and privacy".
-- **MVP done when:** messages sent from the phone while the laptop is off get correct, cited answers within minutes of it starting, and nobody else gets more than the fixed reply.
+- **MVP done when:** messages sent from the phone while the laptop is off get correct, cited answers within minutes of it starting, and nobody else gets a reply.
 
 ## Phase 3: Memory and retrieval
 
 > Tracked in GitHub issues: #17, #18, #25 (several chats in the home space).
 
+- **Several chats in the home space (the owner's wish, 2027-01-01, #25):** Clair answers the owner in every chat there, so that conversations can be organized and grouped by overall topic. Still only the owner, and only in the home space.
 - **Where memories live (decided 2026-12-31):** in the **home space**, an ordinary space that you own and the bot joins, with nobody else in it. It is the only place for memories, summaries, records and group settings. This replaces the Direct Channel (decided 2026-12-28), which belongs to one pair of accounts: a new bot would get a new, empty one, and everything would have to be moved.
   - **Replacing the bot:** remove the old bot from the home space, invite the new one as Editor, and run the service with its key. The memories stay where they are. Remove the old one first, because the code refuses a space with three members.
   - **You must own the space, not the bot,** or losing the bot's account could lose the space.
