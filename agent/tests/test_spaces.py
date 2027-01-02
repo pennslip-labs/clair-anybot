@@ -201,14 +201,13 @@ class SpacesTest(unittest.TestCase):
                 got = self.kb.cite(reply)
                 self.assertEqual(got.split("\n\nLooked at")[0], want or reply)
 
-    def test_objects_that_share_a_name_are_found_by_what_the_reply_says(self):
-        task = self.data["objects"][0]
-        self.data["objects"].append({**task, "id": "o9", "properties": {**task["properties"], "Due date": "2027-03-02"}})
+    def test_objects_that_share_a_name_are_kept_apart_by_number(self):
+        self.data["objects"].append({**self.data["objects"][0], "id": "o9"})
         self.kb = AnytypeSpaces(Direct(FakeAnytype(self.data)))
-        for words in ("passport", ""):  # a short result, and one whose list the code writes
-            self.kb.call("search", {"type": "Task", "words": words})
-            got = self.kb.cite("- Renew passport (March 2)\n- Renew passport (January 15, 2027)").splitlines()
-            self.assertEqual(["o9" in got[0], "o1&" in got[1]], [True, True], got)
+        self.assertIn("Put the number after", self.kb.call("search", {"words": "passport"})[0])
+        got = self.kb.cite("- Renew passport [2]\n- Renew passport [1]").splitlines()
+        self.assertEqual(["o9&" in got[0], "o1&" in got[1]], [True, True], got)
+        self.assertEqual(self.kb.cite("Renew passport [2], from [2026]", links=False), "Renew passport, from [2026]")
 
     def test_a_reply_that_names_nothing_says_what_was_looked_at(self):
         self.assertEqual(self.kb.cite("Hello"), "Hello")

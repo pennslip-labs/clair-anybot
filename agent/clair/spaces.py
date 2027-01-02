@@ -12,13 +12,14 @@ from itertools import groupby, zip_longest
 
 from .anytype import Refused
 from .knowledge import KnowledgeError
-from .links import Target, add_links, link, sources
+from .links import Target, add_links, link, sources, without_numbers
 from .memory import LEAVE_OUT, MEANING, NOTE
 from .names import CONDITIONS, BadInput, Test, as_bool, as_date, as_list, as_number, is_empty, match, norm
 from .triggers import ENOUGH, STRONG, phrases, strength
 
 WITH_VALUES = 8  # up to this many matches the model gets each one's values, and writes the answer itself
 NO_NAME = "(no name)"
+NUMBERED = 'Put the number after each one you name, like "Fix bike [7]". The program turns it into a link, so the user does not see it.'
 CITED = 3  # most objects under a reply that names none
 SAMPLE, SHOWN = 3, 25  # names in a longer result: a few, or more when the search was for words, as the right one is then among them
 LISTED, LISTED_CHARS = 50, 5000  # most objects, and characters, in a list the code writes for the user
@@ -117,7 +118,7 @@ class AnytypeSpaces:
         self._members_read = set()
         self._big = None  # (total, list for the user, names) of the last search, if it was too long for the model to write out
         self._wants_open = False
-        self._facts = {}  # object id -> (its values as the model saw them, when it was created), to tell objects with one name apart
+        self._created = {}  # object id -> when, to tell objects with one name apart
         self._rows = {}  # a line of a list the code wrote -> the same line with a link
         self._opened, self._few = [], []  # (Space, object id): what the model opened, and the last result if it was a short one
         self.warnings = []
@@ -363,7 +364,7 @@ class AnytypeSpaces:
         if total > WITH_VALUES:
             lines = self._summary(listed if words else listed[:SAMPLE], [x for group in by_space for x in group])
         else:
-            lines = [self._row(*x) for x in listed] + [f"{total} match{'' if total == 1 else 'es'}."]
+            lines = [self._row(*x) for x in listed] + [f"{total} match{'' if total == 1 else 'es'}."] + ([NUMBERED] if total else [])
             self._few = [(s, row["id"]) for s, row, _ in listed]
         if not offer_list:
             self._big, self._few = None, []
@@ -381,8 +382,6 @@ class AnytypeSpaces:
         values = [(self._names[row["id"]], s, t, dict(self._values(s, row.get("properties") or {}, t, n < LISTED)), row["id"]) for n, (s, row, t) in enumerate(found)]
         # In the list, leave out what is the same for all of them.
         same = {k for k in {k for v in values for k in v[3]} if len({v[3].get(k) for v in values[:LISTED]}) == 1}
-        for (_, _, _, v, _), (_, row, _) in zip(values, found):
-            self._remember(row, list(v.items()))
         several, rows, left = len({s.id for _, s, *_ in values}) > 1, [], LISTED_CHARS
         for n, (name, space, _, v, object_id) in enumerate([v for v in values[:LISTED] if v[0] != NO_NAME], 1):
             shown = [f"{k}: {_line(x, 40)}" for k, x in v.items() if k not in same and k != "Tag" and x != "no"][:3]
@@ -452,9 +451,11 @@ class AnytypeSpaces:
             kept.append(ln)
         return ("\n".join(kept).strip() + "\n\n" + text).strip()
 
-    def cite(self, reply):
+    def cite(self, reply, links=True):
         """See KnowledgeBase. The code adds the links, so that they always lead to an object that exists."""
-        known = [self._target(s, i) for s, i in self._objects if self._names[i] not in (NO_NAME, "(unknown object)")]
+        if not links:
+            return without_numbers(reply, len(self._objects))
+        known = [self._target(s, i) for s, i in self._objects]
         parts, linked = [], set()
         for listed, lines in groupby(reply.splitlines(), lambda ln: ln in self._rows):  # the code knows which object each row is
             if listed:
@@ -470,8 +471,8 @@ class AnytypeSpaces:
         return "\n".join(parts)
 
     def _target(self, space, object_id):
-        values, created = self._facts.get(object_id, ([], ""))
-        return Target(object_id, getattr(space, "id", space), self._names[object_id], values, created)
+        name = self._names[object_id]
+        return Target(object_id, getattr(space, "id", space), "" if name in (NO_NAME, "(unknown object)") else name, self._created.get(object_id, ""))
 
     def gaps(self, question):
         """See KnowledgeBase. A name counts only as it is written, so that "work" doesn't hide every space but Work."""
@@ -545,6 +546,7 @@ class AnytypeSpaces:
                 if r["id"] not in seen:
                     seen.add(r["id"])
                     self._names[r["id"]] = r.get("name") or NO_NAME
+                    self._created[r["id"]] = (r.get("properties") or {}).get("created_date") or ""
                     rows.append((r, t or next((k for k in space.types if k.key == r.get("type")), None)))
         found, disagree, finished = [], 0, 0
         asked = any(prop.format in ("select", "multi_select", "checkbox") and norm(prop.name) in ("status", "done") for prop, _ in tests)
@@ -652,9 +654,6 @@ class AnytypeSpaces:
                 return True
         return [self._name(space, v) for v in as_list(value)] if prop.format == "objects" else value
 
-    def _remember(self, row, values):
-        self._facts[row["id"]] = values, (row.get("properties") or {}).get("created_date") or ""
-
     def _number(self, space, row):
         if row["id"] not in self._numbers:
             self._objects.append((space, row["id"]))
@@ -664,7 +663,6 @@ class AnytypeSpaces:
     def _row(self, space, row, kind):
         number = self._number(space, row)
         values = self._values(space, row.get("properties") or {}, kind)
-        self._remember(row, values)
         return (f'{number}. {_line(self._names[row["id"]], 120)} ({kind.name if kind else row.get("type")}, in {space.name})'
                 + (" — " + "; ".join(f"{k}: {_line(v)}" for k, v in values) if values else ""))
 

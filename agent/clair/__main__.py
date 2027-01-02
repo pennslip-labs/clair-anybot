@@ -338,7 +338,7 @@ def run(argv):
         note(f"  {turn.seconds} s; model responses took {turn.model_seconds} s")
         if turn.problem:
             note(f"  Problem: {turn.problem}")
-    print(turn.reply, flush=True)
+    print(kb.cite(turn.reply, links=False), flush=True)
     note(f"[{turn.prompting}]")
     if a.record:
         save_record(a.record, turn)
