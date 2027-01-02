@@ -57,6 +57,10 @@ class Checkpoint:
         self._db.execute("INSERT OR REPLACE INTO message VALUES (?, ?, 0)", (message_id, before + 1))
         return before
 
+    def stopped(self, message_id):
+        """The attempt was cut short because the service was told to stop, so it doesn't count."""
+        self._db.execute("UPDATE message SET attempts = attempts - 1 WHERE id = ? AND attempts > 0", (message_id,))
+
     def done(self, message_id):
         self._db.execute("INSERT OR REPLACE INTO message VALUES (?, 0, 1)", (message_id,))
 
@@ -72,6 +76,7 @@ class Service:
         self._chat, self._checkpoint, self._respond, self._idle, self._log = chat, checkpoint, respond, idle, log
         self._command, self._round = command, 0
         self._unsent = {}  # message id -> answer that couldn't be posted yet
+        self._settled = 0  # when the bot last had everything that changed elsewhere (Unix time)
         self._marked = set()  # ids of messages shown as being worked on
 
     def reconnect(self, chat, respond, idle):
@@ -98,16 +103,43 @@ class Service:
                 new = [m for m in messages if m.order > last]
             else:
                 new = [m for m in messages if m.state > seen]
-            for m in new:
-                if self._chat.from_owner(m) and m.id not in answered and not self._checkpoint.is_done(m.id):
-                    self._answer(m)
-                    count += 1
+            waiting = [m for m in new if self._chat.from_owner(m) and m.id not in answered and not self._checkpoint.is_done(m.id)]
+            if any(m.late > self._settled for m in waiting):
+                self._settle(waiting[0], max(m.late for m in waiting))
+                continue  # older messages may have come in, and they go first
+            for m in waiting:
+                self._answer(m)
+                count += 1
             # Up to what was read above: a message that came in meanwhile is newer and gets its turn.
             self._checkpoint.save(self._chat.space_id, max([m.state for m in messages] + [seen or ""]))
             if not new:
                 return count
 
+    def _settle(self, first, late):
+        """A message that arrived long after it was sent means that the computer was off or offline. What else changed
+        meanwhile may still be on its way, and an answer now could be out of date."""
+        self._log("a message arrived late, so waiting until Anytype has synced")
+        began = time.monotonic()
+        try:
+            with _Status(self._chat, "Catching up after being away…", lambda: self._mark(first)):
+                synced = self._chat.settle()
+        except KeyboardInterrupt:
+            if first.id in self._marked:
+                self._chat.mark(first, False)
+            raise
+        self._settled = max(time.time(), late)  # late: in case the clock was set back
+        self._log(f"{'synced' if synced else 'still changing, so going on'} after {time.monotonic() - began:.0f} s")
+
     def _answer(self, message):
+        try:
+            self._answer_once(message)
+        except KeyboardInterrupt:  # told to stop: that isn't the message's fault, and it is answered at the next start
+            self._checkpoint.stopped(message.id)
+            if message.id in self._marked:
+                self._chat.mark(message, False)
+            raise
+
+    def _answer_once(self, message):
         began, text, attempts = time.monotonic(), self._unsent.get(message.id), 0
         if text is not None:
             pass  # answered already, only the posting failed
@@ -137,6 +169,8 @@ class Service:
         self._log(f"answered a message in {time.monotonic() - began:.0f} s")
 
     def _mark(self, message):
+        if message.id in self._marked:
+            return
         self._marked.add(message.id)
         self._chat.mark(message, True)
 

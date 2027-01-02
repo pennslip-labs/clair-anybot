@@ -36,7 +36,7 @@ class AnytypeMCP:
             missing = set(READS) - self._allowed
             if missing:
                 raise KnowledgeError(f"Anytype doesn't offer these as read-only operations: {', '.join(sorted(missing))}")
-        except KnowledgeError:
+        except BaseException:  # Ctrl+C too: open sessions are limited per key
             self.close()
             raise
 
@@ -76,7 +76,7 @@ class AnytypeMCP:
     def close(self):
         if self._session:
             try:
-                send("DELETE", self.url, headers=self._headers(), timeout=10)
+                send("DELETE", self.url, headers=self._headers(), timeout=3)  # also runs on Ctrl+C, so not long
             except (OSError, http.client.HTTPException):
                 pass  # it expires on its own
             self._session = None

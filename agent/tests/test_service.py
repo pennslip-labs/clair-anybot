@@ -6,7 +6,7 @@ import time
 import unittest
 from unittest import mock
 
-from clair.chat import ChatError, DirectChannel, Message
+from clair.chat import ChatError, DirectChannel, Message, _fit, _late
 from clair.service import FAILED, GAVE_UP, NO_TEXT, Checkpoint, Service, keep_trying
 
 from .fakes import FakeServer
@@ -24,6 +24,7 @@ class FakeChat:
     def from_bot(self, m): return m.author_id == ME
     def messages(self, after): return sorted(self.all, key=lambda m: m.order)
     def changes(self): yield
+    def settle(self): self.settled = getattr(self, "settled", 0) + 1; return True
     def status(self, text): self.statuses.append(text)
     def mark(self, m, on): self.marks.append((m.id, on, len(self.posted)))
 
@@ -35,8 +36,8 @@ class FakeChat:
         self.all.append(msg(f"r-{m.id}", 50 + len(self.all), ME, reply_to=m.id))
 
 
-def msg(id, n, author=OWNER, text="q", order=None, reply_to=""):
-    return Message(id, f"{n:03}", f"{order or n:03}", author, text, reply_to)
+def msg(id, n, author=OWNER, text="q", order=None, reply_to="", late=0):
+    return Message(id, f"{n:03}", f"{order or n:03}", author, text, reply_to, late)
 
 
 class QueueTest(unittest.TestCase):
@@ -134,6 +135,50 @@ class QueueTest(unittest.TestCase):
         Service(chat, checkpoint, respond, log=log.append).catch_up()
         self.assertEqual(chat.posted, [("a", FAILED), ("b", "fine")])
         self.assertIn("TypeError", "".join(log))
+
+    def test_being_told_to_stop_is_not_a_failed_attempt(self):
+        chat = FakeChat(msg("a", 1))
+        def stopped(q):
+            raise KeyboardInterrupt
+        for _ in range(3):
+            with self.assertRaises(KeyboardInterrupt):
+                self.service(chat, stopped).follow()
+        self.assertEqual(chat.posted, [])
+        self.service(chat).follow()
+        self.assertEqual(chat.posted, [("a", "A: q")])
+
+    def test_stopping_takes_the_mark_away(self):
+        chat = FakeChat(msg("a", 1))
+        def stopped(q):
+            time.sleep(0.1)
+            raise KeyboardInterrupt
+        with mock.patch("clair.service.MARK_AFTER", 0.01), self.assertRaises(KeyboardInterrupt):
+            self.service(chat, stopped).follow()
+        self.assertEqual([m[:2] for m in chat.marks], [("a", True), ("a", False)])
+
+    def test_a_message_that_arrived_late_waits_for_the_sync_and_older_ones_go_first(self):
+        chat = FakeChat(msg("b", 1, text="second", order=2, late=time.time()))
+        def settle():
+            chat.settled = getattr(chat, "settled", 0) + 1
+            if chat.settled == 1:
+                self.assertEqual(chat.posted, [])
+                chat.all.append(msg("a", 2, text="first", order=1, late=time.time() - 1))
+            return True
+        chat.settle = settle
+        s = self.service(chat)
+        s.follow()
+        self.assertEqual((chat.settled, chat.posted), (1, [("a", "A: first"), ("b", "A: second")]))
+        chat.all.append(msg("c", 90, late=time.time() + 5))  # away again; and a clock that was set back doesn't keep it waiting
+        s.follow()
+        self.assertEqual((chat.settled, len(chat.posted)), (2, 3))
+        chat.all.append(msg("d", 91))
+        s.follow()
+        self.assertEqual((chat.settled, len(chat.posted)), (2, 4))
+
+    def test_someone_elses_late_message_changes_nothing(self):
+        chat = FakeChat(msg("x", 1, author=OTHER, late=time.time()))
+        self.service(chat).follow()
+        self.assertFalse(hasattr(chat, "settled"))
 
     def test_a_message_without_text(self):
         chat = FakeChat(msg("a", 1, text=" "))
@@ -265,6 +310,32 @@ class DirectChannelTest(unittest.TestCase):
         self.assertEqual((headers["Idempotency-Key"], body["reply_to"]), ("clair-reply-m1", "m1"))
         self.assertTrue(body["text"].startswith("\\<mention"))
         self.assertLessEqual(len(body["text"].encode("utf-16-le")) // 2, 8000)
+
+    def test_links_dont_count_as_text(self):
+        link = "[A \\[b\\]](anytype://object?objectId=" + "x" * 300 + "&spaceId=y)\n"
+        self.assertEqual(_fit(link * 100), link * 100)
+        cut = _fit(link * 2000)
+        self.assertNotIn("anytype://", cut)
+        self.assertLess(len(cut), 8000)
+
+    def test_which_messages_arrived_late(self):
+        stored = 1798853559
+        for sent, late in (("2027-01-02T01:32:39Z", 0), ("2027-01-02T01:31:50Z", 0), ("2027-01-01T20:00:00.5Z", stored), ("", 0), (None, 0)):
+            with self.subTest(sent):
+                self.assertEqual(_late({"state_id": f"{stored:x}ff76003a1b96d9", "at": sent}), late)
+        self.assertEqual(_late({"state_id": "5", "at": "2020-01-01T00:00:00Z"}), 0)
+
+    def test_settles_when_nothing_changes_any_more(self):
+        with direct_channel() as s:
+            chat = DirectChannel("KEY", "ID-sam", s.url)
+        now = [0]
+        def sleep(seconds): now[0] += seconds
+        for looks, synced, took in (([(1, False)], True, 15), ([(1, False), (2, False), (3, True), (3, True), (3, False)], True, 24),
+                                    ([(i, False) for i in range(99)], False, 180)):
+            with self.subTest(took), mock.patch("clair.chat.time.monotonic", lambda: now[0]), mock.patch("clair.chat.time.sleep", sleep), \
+                    mock.patch.object(chat, "_snapshot", lambda looks=list(looks): looks.pop(0) if len(looks) > 1 else looks[0]):
+                now[0] = 0
+                self.assertEqual((chat.settle(), now[0]), (synced, took))
 
     def test_a_reply_already_posted_is_not_an_error_but_others_are(self):
         with direct_channel(post=(409, {"code": "idempotency_conflict"})) as s:

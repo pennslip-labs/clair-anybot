@@ -48,6 +48,7 @@ class Turn:
     by_model: bool = False  # False: the code wrote the reply because the model didn't
     memories: list[dict] = field(default_factory=list)  # picked by their triggers, with their strength
     calls: list[Call] = field(default_factory=list)
+    gaps: list[str] = field(default_factory=list)  # what couldn't be searched, as told to the user
     problem: str = ""  # why the model didn't answer, for the log
     model_seconds: list[float] = field(default_factory=list)  # per response
 
@@ -114,6 +115,11 @@ def answer(model, kb, question, max_steps=MAX_STEPS, time_limit=TIME_LIMIT, on_c
     turn.reply = text or _fallback(turn, reason)
     if turn.by_model and any(c.refused for c in turn.calls):
         turn.reply += "\n\n" + READ_ONLY_NOTE
+    if turn.by_model:
+        turn.reply = kb.complete(question, turn.reply, next((c.name for c in reversed(turn.calls) if not c.error), "")) or turn.reply
+    turn.gaps = kb.gaps(question)
+    if turn.gaps:
+        turn.reply += "\n\n" + "\n".join(f"(Not searched: {g})" for g in turn.gaps)
     turn.seconds = round(time.monotonic() - start, 1)
     return turn
 

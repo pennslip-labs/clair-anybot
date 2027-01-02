@@ -100,7 +100,7 @@ class OllamaModel:
         return []
 
     def preload(self, system, tools, timeout):
-        self._keep_alive = KEEP_SHORT
+        self._keep_alive, deadline = KEEP_SHORT, time.monotonic() + timeout  # for all requests together
         try:
             self._request("POST", "/api/chat", self._body([], None, self.think), timeout)  # only loads the model
             here = urllib.parse.urlsplit(self.url).hostname in ("127.0.0.1", "localhost", "::1")
@@ -115,10 +115,13 @@ class OllamaModel:
             for messages in ([instructions], [instructions, {"role": "user", "content": "Hi"}]):
                 body = self._body(messages, tools, self.think)
                 body["options"]["num_predict"] = 1
-                self._request("POST", "/api/chat", body, timeout)
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise ModelError("no time left", "timeout")
+                self._request("POST", "/api/chat", body, remaining)
         except ModelError as e:
             self._keep_alive = KEEP_SHORT
-            return str(e)
+            return f"reading the instructions ahead took more than {timeout:.0f} s" if e.kind == "timeout" else str(e)
         return ""
 
     def chat(self, messages, tools, timeout):

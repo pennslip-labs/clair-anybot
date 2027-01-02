@@ -27,6 +27,17 @@ class KnowledgeBase(Protocol):
     def call(self, name: str, arguments: dict) -> tuple[str, bool]:
         """(text, is_error) of one tool call. Raises KnowledgeError if there was no answer."""
 
+    def gaps(self, question: str) -> list[str]:
+        """What the searches so far couldn't cover, one line each, in words for the user. The code adds them to
+        the reply, because a model can leave them out. Spaces don't count if the question names another one."""
+
+    def complete(self, question: str, reply: str, last: str) -> str:
+        """The model's reply with the list of a long result put in by the code. last: the tool the model used last."""
+
+    def cite(self, reply: str, links: bool = True) -> str:
+        """The finished reply as Markdown, with links to the objects it names. If it names none, it gets the ones looked at.
+        links=False: as plain text. Either way without the result numbers that the model puts after names."""
+
 
 class ToolGate:
     def __init__(self, kb):

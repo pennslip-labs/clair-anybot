@@ -2,7 +2,7 @@
 
 Answers questions from your Anytype spaces with a local model. Phase 2 of [the roadmap](../notes/ROADMAP.md): it changes nothing in the spaces it reads. It answers in the terminal or in an Anytype chat, and keeps [memories](#memories) in a home space you choose (start of Phase 3).
 
-Python 3.10 or newer (tested on 3.13 and 3.15), standard library only.
+Python 3.10 or newer (tested on 3.10, 3.11, 3.13 and 3.15), standard library only.
 
 ## Use it
 Needs [Ollama](https://ollama.com) with `qwen3.5:4b` pulled, and the anytype-cli bot running ([setup](../notes/setup-bot-connection.md)).
@@ -15,13 +15,13 @@ python3 -m clair setup            # choose the home space (needed for memories)
 python3 -m clair ask "When is my passport due?"
 ```
 
-`check` also loads the model, reads the instructions ahead (see below) and prints what the model is told about your spaces, so look there first when an answer is wrong.
+`check` also loads the model, reads the instructions ahead (see below) and prints what the model is told about your spaces, so look there first when an answer is wrong. It says what it is doing at each step, and shows each result as soon as it has it. The first time, loading the model can take minutes; it stops waiting after 10.
 
 `ask` shows only the answer, and under it how the model got its instructions: `[preloaded]`, `[short prompt]` or `[full prompt]`. While testing, add (after `ask`):
 - `--verbose` to see each lookup and how long each model response took
 - `--record FILE` to add the full prompt, lookups, results and reply to a file, one JSON line per question. It holds content from your spaces, so don't commit it.
 
-The exit code is 0 when the model answered, 1 when it didn't and 2 when the command was called wrongly.
+The exit code is 0 when the model answered, 1 when it didn't 2 when the command was called wrongly and 130 when you stopped it. Ctrl+C ends any command with one line that says which step it was in (`serve` ends with 0, as that is how you stop it).
 
 | Setting | Default |
 |---|---|
@@ -40,7 +40,7 @@ The space where the agent keeps what is its own: its Memory type and your memori
 1. In Anytype, make a new space and add only the bot to it, as Editor.
 2. Run `python3 -m clair setup` and pick it from the list. Only spaces that you own, with just you and the bot in them, can be picked. Pick one made for this.
 
-`setup` creates the Memory type there and saves the choice in `~/.config/clair/config.json`, with your identity (so `CLAIR_OWNER` isn't needed) and the keyword. It never saves the API key. Run it again to choose another space; memories aren't moved. `--home NAME` skips the list, and `--keyword WORD` changes the word that starts a memory.
+`setup` creates the Memory type there and saves the choice in `~/.config/clair/config.json`, with your identity (so `CLAIR_OWNER` isn't needed) and the keyword. It never saves the API key (only [`service install`](#keep-it-running) does). Run it again to choose another space; memories aren't moved. `--home NAME` skips the list, and `--keyword WORD` changes the word that starts a memory.
 
 `serve` then answers in the home space's chat. `serve --chat-space ""` uses the Direct Channel instead.
 
@@ -138,21 +138,27 @@ python3 -m clair serve            # Ctrl+C stops it
 - **You can see that it is working.** After a second it puts 👀 on your message, and takes it off once the answer is posted. It also sends Anytype's status line ("Looking things up…" with moving dots), which the desktop and iOS code shows. The Android app can't show it (0.50.7 has no code for it), which is why there is a reaction too.
 - **It only writes in that chat and the home space:** replies, the status line, the 👀 and memories you confirmed. Your other spaces stay read-only.
 - **Each message is answered once, oldest first,** also those sent while it was off. The first time, it starts after the bot's last message in the chat.
+- **Replies link to the objects they name,** and a tap opens them. The code adds the links, not the model, and only for objects it found in this answer. The model puts the number of the search result after each name, and the code takes it out and makes the link, so objects that share a name are kept apart by their id. If the model leaves the number out, such a name is followed by a link to each, labelled with when it was created. Your own properties are never used for this, as they can change or be missing. If a reply names none, it ends with "Looked at:" and up to three objects. `ask` shows plain text.
+- **After the computer was off, asleep or offline, it waits for Anytype to sync first.** It notices this when a message arrives more than a minute after you sent it. The API doesn't say when syncing is done, so it waits until nothing has changed for 15 seconds, and at most 3 minutes.
+- **Stopping it is safe.** With Ctrl+C or `systemctl --user stop clair`, a message it was working on is answered at the next start.
 - **Each question stands alone.** It doesn't remember earlier messages yet (Phase 3).
 - `--space`, `--model` and `--prompt` (before `serve`), and `--time-limit` and `--record` (after it), work as for `ask`.
 
 What it has answered is kept in `~/.local/state/clair/chat.db`: message ids only, no text.
 
 ### Keep it running
-[`clair.service`](clair.service) starts it when you log in. Put the settings in a file only you can read, outside the repo:
+On Linux with systemd, Clair can run in the background from the moment you log in. In the shell where `ANYTYPE_API_KEY` is set, after `setup`, and with no `serve` running in a terminal:
 
 ```
-mkdir -p ~/.config/clair ~/.config/systemd/user
-(umask 077; ${EDITOR:-nano} ~/.config/clair/env)    # ANYTYPE_API_KEY=... and CLAIR_OWNER=..., one per line
-cp clair.service ~/.config/systemd/user/            # change WorkingDirectory if the repo is elsewhere
-systemctl --user daemon-reload && systemctl --user enable --now clair
-journalctl --user -u clair -f                       # what it is doing
+python3 -m clair service install     # also after changing the key or an option; options such as --model go before `service`
+journalctl --user -u clair -f        # what it is doing
+python3 -m clair service remove      # stops it and deletes the saved key
 ```
+
+- **The key is saved** in `~/.config/clair/env`, unencrypted, in a file only you can read. This is the only command that saves it.
+- **The bot has to start by itself too,** or nothing is answered after a restart. Stop `anytype serve`, then run `anytype service install` and `anytype service start`.
+- **After updating the code:** `systemctl --user restart clair`. If you move the repo, install it again.
+- To start at boot, before you log in: `loginctl enable-linger`.
 
 ## Tests
 ```
@@ -173,6 +179,9 @@ Offline: a scripted fake model, and fake Ollama and Anytype servers. No key need
 | `clair/chat.py` | The chat interface, and the Direct Channel behind it |
 | `clair/triggers.py` | How closely a question fits a memory's trigger |
 | `clair/memory.py` | Memories: the draft, the yes, and the home space they are written to |
+| `clair/progress.py` | Shows what a command is doing |
+| `clair/links.py` | The links in a reply, and which object a name means |
+| `clair/background.py` | Installs the background service |
 | `clair/settings.py` | What `setup` saves |
 | `clair/rest.py` | Requests to the REST API, for the chat and the home space |
 | `clair/service.py` | The queue and the checkpoint: what is still to be answered |
@@ -188,7 +197,17 @@ With the small MCP tier the model had to list spaces, describe types and write f
    - `open`: the number of a search result, to read its text.
 3. **The code does the rest:** it matches names by spelling variant, plural or clear typo; checks values against the property's format and options; searches every space; filters and counts; and returns each match with its values, so most questions need no `open`.
 
-When something doesn't exist, the error lists what does. Words that match nothing are dropped and the rest of the search is shown. A space that couldn't be searched is always named in the result.
+When something doesn't exist, the error lists what does. Words that match nothing are dropped and the rest of the search is shown.
+
+**What wasn't searched is added to the reply by the code,** not left to the model: `(Not searched: pennslip-labs. "Impact" has no option "High"…)`. It goes away if the model searches that space again in a way that works. If your question names a space, as it is written in Anytype, only that space is reported.
+
+**Long lists are written by the code.** With up to 8 matches the model gets every value and writes the answer. With more it gets the total, a few names and totals per property (counts, sums, earliest and latest), and the code puts the list (up to 50 objects) under its one or two sentences. Reading and writing 25 tasks took `qwen3.5:4b` five minutes, and it dropped some. Questions that start with "how many" or "how much" get no list.
+
+**Open means open, also if the model forgets.** If the question asks for open or unfinished things and the search has no condition on Status or Done, the code leaves out the done ones. A Done box that was never ticked is shown as "no", because Anytype stores nothing for it and the model read that as unknown.
+
+**Words are looked for in every type** if the type the model chose has no match: meeting notes can be Pages.
+
+**Done means ticked or Status Done.** Tasks are often ticked with their Status left at To Do, so the code counts a task as done if either says so, in every condition on Status or Done. The result says how many disagreed. Status options called Done, Complete, Completed or Finished count, or one a memory says means done.
 
 Filtering happens in the code, over up to 2,000 objects per type and space (it says so if there are more). That way it doesn't depend on how the server's filters treat empty values, dates and bad data (H1).
 
@@ -226,7 +245,7 @@ Replies written by the code come from its own record of the turn: what it search
 ### Tool results are cut to fit
 Ollama silently drops the oldest messages when the context is full. So results share a fixed allowance (what the context leaves after the prompt), and one result can use at most two thirds. A cut result says so, and the model is told to pass that on.
 
-## Records of each answer (planned with the chat service, #14)
+## Records of each answer (planned for Phase 3, #17)
 The chat shows only the answer. `Turn.record()` already holds everything else: the question, the full prompt, each lookup with its result and time, the model and the reply. The chat service doesn't do this yet (use `--record FILE`). It will save one record per answer as an object in your home space, where only you and the bot can see it. To settle then: the bot's key must be able to create types and objects there (untested), and how long to keep records.
 
 ## Write path (designed, not built)

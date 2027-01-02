@@ -111,6 +111,124 @@ class SpacesTest(unittest.TestCase):
         self.assertIn("Send invoice", text)
         self.assertIn("Not searched: My Home", text)
 
+    def test_gaps_stay_until_the_space_is_searched_after_all(self):
+        high = {"type": "Task", "where": [where("Priority", "is", "High")]}
+        self.assertEqual(self.kb.gaps("q"), [])
+        self.kb.call("search", high)
+        self.assertEqual(len(self.kb.gaps("high priority tasks?")), 1)
+        self.assertIn('Work. Task in Work has no property "Priority"', self.kb.gaps("high priority work?")[0])
+        self.assertEqual(self.kb.gaps("high priority tasks in My Home?"), [])
+        self.assertEqual(len(self.kb.gaps("high priority tasks in Work?")), 1)
+        self.kb.call("search", {"type": "Page"})  # says nothing about the tasks there
+        self.kb.call("search", {"type": "Book"})
+        self.assertEqual(len(self.kb.gaps("q")), 1)
+        self.kb.call("search", {"type": "tasks", "where": [where("Client", "is", "Acme")], "space": "Work"})
+        self.assertEqual(self.kb.gaps("q"), [])
+
+    def test_a_refused_or_partly_read_space_is_a_gap(self):
+        self.data["spaces"].append({"id": "ccc333", "name": "Loading"})
+        kb = AnytypeSpaces(Direct(FakeAnytype(self.data)))
+        self.assertEqual(kb.gaps("q"), [])  # nothing was searched
+        kb.call("search", {"type": "Book"})
+        self.assertEqual(kb.gaps("q"), ["Loading. Anytype didn't let me read all of it"])
+        self.data["types"].pop("bbb222")
+        kb.call("search", {"type": "Task"})
+        self.assertIn("Work. Anytype refused the search", kb.gaps("q"))
+
+    def ticked(self, listed=True):
+        """Home with one task ticked done at To do. listed: whether the type shows the Done checkbox."""
+        types = self.data["types"]["aaa111"]
+        types["Task" if listed else "Goal"] = {**types.get("Task" if listed else "Goal", {}), "Done": {"format": "checkbox"}}
+        if not listed:  # only another type lists it, as Anytype's Goal does for its own
+            self.data["unlisted"] = ["done"]
+            self.data["objects"].append({"id": "g", "space": "aaa111", "type": "Goal", "name": "Goal", "markdown": "", "properties": {}})
+        next(o for o in self.data["objects"] if o["name"] == "Order seeds")["properties"]["Done"] = True
+        self.kb = AnytypeSpaces(Direct(FakeAnytype(self.data)))
+
+    def test_a_ticked_task_is_done_whatever_its_status(self):
+        for listed in (True, False):
+            with self.subTest(listed=listed):
+                self.data = home_data()
+                self.ticked(listed)
+                def tasks(prop, condition, value=None): return self.names(type="Task", space="My Home", where=[where(prop, condition, value)])
+                self.assertEqual(tasks("Status", "is not", "Done"), ["Renew passport", "Fix bike"])
+                self.assertEqual(tasks("Status", "is", ["To do", "In progress"]), ["Renew passport", "Fix bike"])
+                self.assertEqual(tasks("Status", "is", "Done"), ["Order seeds", "Paint shed"])
+                self.assertEqual(tasks("Done", "is", False), ["Renew passport", "Fix bike"])  # Paint shed has the Status but no tick
+                self.assertEqual(tasks("Done", "is", True), ["Order seeds", "Paint shed"])
+                self.assertEqual(len(tasks("Status", "is not empty")), 4)
+                text, _ = self.kb.call("search", {"type": "Task", "where": [where("Status", "is not", "Done")]})
+                self.assertIn("In My Home, 1 whose Done checkbox and Status disagree counted as done.", text)
+                self.assertIn("Order seeds (Task, in My Home) — Status: To do, but ticked as done", self.kb.call("search", {"words": "seeds", "type": "Task"})[0])
+
+    def test_a_property_the_server_does_not_know_on_a_type(self):
+        """It refuses the whole search then. Seen 2027-01-01: no type without a Done checkbox could be searched."""
+        self.data["types"]["aaa111"]["Goal"] = {"Done": {"format": "checkbox"}}  # so the space has the checkbox
+        self.data["types"]["aaa111"]["Chore"] = {"Effort": {"format": "text"}}
+        self.data["objects"] += [{"id": i, "space": "aaa111", "type": t, "name": t + " 1", "markdown": "", "properties": {}} for i, t in (("g", "Goal"), ("c", "Chore"))]
+        self.kb = AnytypeSpaces(Direct(FakeAnytype(self.data)))
+        self.assertEqual(self.names(type="Book", where=[where("Rating", "more than", 3)]), ["Dune"])
+        self.assertEqual(self.names(type="Chore", where=[where("Status", "is not", "Done")]), ["Chore 1"])
+        text, error = self.kb.call("search", {"type": "Chore", "where": [where("Status", "is", "To do")]})
+        self.assertTrue(error)
+        self.assertIn('has no property "Status". Properties: Effort', text)
+
+    def test_done_without_a_status(self):
+        self.data["types"]["bbb222"]["Chore"] = {"Done": {"format": "checkbox"}}
+        self.data["objects"] += [{"id": f"c{i}", "space": "bbb222", "type": "Chore", "name": n, "markdown": "", "properties": p}
+                                 for i, (n, p) in enumerate([("Sweep", {"Done": True}), ("Mop", {})])]
+        self.kb = AnytypeSpaces(Direct(FakeAnytype(self.data)))
+        self.assertEqual(self.names(type="Chore", where=[where("Done", "is", False)]), ["Mop"])
+        # The model asks for Status anyway, which another type in the space has.
+        self.assertEqual(self.names(type="Chore", where=[where("Status", "is not", "Done")]), ["Mop"])
+        self.assertEqual(self.names(type="Chore", where=[where("Status", "is", "Done")]), ["Sweep"])
+        self.assertNotIn("disagree", self.kb.call("search", {"type": "Chore", "where": [where("Status", "is not", "Done")]})[0])
+        self.assertTrue(self.kb.call("search", {"type": "Chore", "where": [where("Status", "is", "To do")]})[1])
+
+    def test_names_become_links(self):
+        def to(name, id, space="aaa111"): return f"[{name}](anytype://object?objectId={id}&spaceId={space})"
+        self.data["objects"].append({**self.data["objects"][0], "id": "o9", "name": "Sam's [old] list"})
+        self.kb = AnytypeSpaces(Direct(FakeAnytype(self.data)))
+        self.kb.call("search", {"type": "Task"})
+        self.kb.call("search", {"type": "Book"})
+        for reply, want in (
+                ("It is **Renew passport**, due soon. Renew passport!", f"It is **{to('Renew passport', 'o1')}**, due soon. Renew passport!"),
+                ("fix bike and Send invoice", f"{to('fix bike', 'o2')} and {to('Send invoice', 'o8', 'bbb222')}"),
+                ("A dune. Dune.", f"A dune. {to('Dune', 'o6')}."),  # one word only as it is written
+                ("Sam’s [old] list", to("Sam’s \\[old\\] list", "o9")),
+                ("`Fix bike` [Fix bike](x) Fix bikes", None)):
+            with self.subTest(reply):
+                got = self.kb.cite(reply)
+                self.assertEqual(got.split("\n\nLooked at")[0], want or reply)
+
+    def test_objects_that_share_a_name_are_kept_apart_by_number(self):
+        self.data["objects"].append({**self.data["objects"][0], "id": "o9"})
+        self.kb = AnytypeSpaces(Direct(FakeAnytype(self.data)))
+        self.assertIn("Put the number after", self.kb.call("search", {"words": "passport"})[0])
+        got = self.kb.cite("- Renew passport [2]\n- Renew passport [1]").splitlines()
+        self.assertEqual(["o9&" in got[0], "o1&" in got[1]], [True, True], got)
+        self.assertEqual(self.kb.cite("Renew passport [2], from [2026]", links=False), "Renew passport, from [2026]")
+
+    def test_a_reply_that_names_nothing_says_what_was_looked_at(self):
+        self.assertEqual(self.kb.cite("Hello"), "Hello")
+        self.kb.call("search", {"words": "beans"})
+        found = "Yes.\n\nLooked at: [Garden plan](anytype://object?objectId=o5&spaceId=aaa111)"
+        self.assertEqual(self.kb.cite("Yes."), found)
+        self.kb.call("open", {"number": 1})
+        self.kb.call("search", {"type": "Task"})
+        self.assertEqual(self.kb.cite("Yes."), found)  # what was opened counts more
+
+    def test_every_row_of_a_long_list_is_linked(self):
+        task = self.data["objects"][0]
+        self.data["objects"] += [{**task, "id": f"x{i}", "name": "Same name"} for i in range(9)]
+        self.kb = AnytypeSpaces(Direct(FakeAnytype(self.data)))
+        self.kb.recall("q")
+        self.kb.call("search", {"type": "Task"})
+        reply = self.kb.complete("Which tasks?", "You have 14.", "search")
+        cited = self.kb.cite(reply)
+        self.assertEqual(cited.count("anytype://object"), 14)
+        self.assertEqual(len({ln.partition("objectId=")[2] for ln in cited.splitlines()[2:]}), 14)
+
     def test_formats(self):
         self.assertEqual(self.names(type="Book", where=[where("Rating", "more than", 3)]), ["Dune"])  # and "abc" in a number doesn't break it
         self.assertEqual(self.names(type="Task", where=[where("Due date", "less than", "2027-02-01")]), ["Renew passport"])
@@ -149,8 +267,61 @@ class SpacesTest(unittest.TestCase):
         task = self.data["objects"][0]
         self.data["objects"] += [{**task, "id": f"x{i}", "name": f"Extra {i}"} for i in range(250)]
         text, _ = self.kb.call("search", {"type": "Task"})
-        self.assertIn("255 matches, 25 shown", text)
+        self.assertIn("255 matches, such as: ", text)
         self.assertIn("Send invoice", text)  # the other space isn't crowded out
+        self.assertIn("…and 205 more.", self.kb.complete("Which tasks?", "Here they are:", "search"))
+
+    def bills(self):
+        self.data["types"]["aaa111"]["Bill"] = {"Amount": {"format": "number"}, "Due": {"format": "date"}, "Kind": {"format": "select", "options": ["Bill", "Fund"]},
+                                                "Autopay": {"format": "checkbox"}}
+        self.data["objects"] += [{"id": f"b{i}", "space": "aaa111", "type": "Bill", "name": f"Bill (no. {i})", "markdown": "",
+                                  "properties": {"Amount": i * 10, "Due": f"2027-01-{i:02}", "Kind": "Fund" if i == 12 else "Bill", "Autopay": True}} for i in range(1, 13)]
+        self.kb = AnytypeSpaces(Direct(FakeAnytype(self.data)))
+        return self.kb.call("search", {"type": "Bill"})[0]
+
+    def test_a_long_result_gives_the_model_totals_and_the_user_the_list(self):
+        text = self.bills()
+        self.assertIn("12 matches, such as: 1. Bill (no. 1); 2. Bill (no. 2); 3. Bill (no. 3)\n", text)
+        self.assertIn("Amount: total 780, lowest 10 (Bill (no. 1)), highest 120 (Bill (no. 12))", text)
+        self.assertIn("Due: earliest 2027-01-01 (Bill (no. 1)), latest 2027-01-12", text)
+        self.assertIn("Kind: Bill 11, Fund 1", text)
+        self.assertIn("12. Bill (no. 12)", self.kb.call("search", {"type": "Bill", "words": "bill"})[0])
+        self.assertIn("Autopay: yes 12, no 0", text)
+        reply = self.kb.complete("Which bills?", "You have 12 bills:\n\n1. Bill (no. 1)\n2. **Bill (no. 2)**", "search")
+        self.assertTrue(reply.startswith("You have 12 bills:\n\n1. Bill (no. 1) — Amount: 10; Due: 2027-01-01; Kind: Bill\n2. "), reply)
+        self.assertNotIn("Autopay", reply)  # the same for all
+        self.assertFalse(self.kb.call("open", {"number": 3})[1])
+
+    def test_the_list_is_added_only_where_it_fits(self):
+        self.bills()
+        self.assertEqual(self.kb.complete("How many bills?", "12 bills.", "search"), "12 bills.")
+        self.assertEqual(self.kb.complete("What does the rent say?", "It says x.", "open"), "It says x.")
+        written = "\n".join(f"- Bill (no. {i})" for i in range(1, 11))
+        self.assertEqual(self.kb.complete("Which bills?", written, "search"), written + "\n\n(12 were found.)")
+        both = self.kb.complete("Which bills?", "These:\n1. Bill (no. 1)\nThat was the top one.", "search")
+        self.assertTrue(both.startswith("These:\n\n1. Bill (no. 1) — "))
+        self.assertNotIn("top one", both)
+        self.assertNotIn("puts the full list", self.kb.call("search", {"type": "Bill", "words": "zebra"})[0])
+        self.assertEqual(self.kb.complete("Which?", "I found no zebra among the 12.", "search"), "I found no zebra among the 12.")
+        self.kb.call("search", {"type": "Book"})
+        self.assertEqual(self.kb.complete("Which?", "Two.", "search"), "Two.")
+
+    def test_words_in_another_type_than_the_model_guessed(self):
+        text, error = self.kb.call("search", {"type": "Book", "words": "beans"})
+        self.assertFalse(error)
+        self.assertIn("No Book matches that", text)
+        self.assertIn("Garden plan (Page", text)
+
+    def test_open_tasks_leave_out_the_done_ones_even_if_the_model_forgets(self):
+        high = {"type": "Task", "space": "My Home", "where": [where("Priority", "is", "High")]}
+        for question, done in (("Which of my open tasks are high priority?", False), ("what is still left to do?", False), ("high priority, not done yet", False),
+                               ("Which tasks are high priority?", True), ("Open my shed task", True), ("open and finished tasks", True)):
+            with self.subTest(question):
+                self.kb.recall(question)
+                text = self.kb.call("search", high)[0]
+                self.assertEqual(("Paint shed" in text, "done ones are already left out" in text), (done, not done))
+        self.kb.recall("open tasks")  # a condition of its own counts
+        self.assertIn("Paint shed", self.kb.call("search", {"type": "Task", "where": [where("Status", "is", "Done")]})[0])
 
     def test_only_the_named_spaces_are_read(self):
         fake = FakeAnytype(self.data)

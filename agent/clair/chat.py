@@ -3,7 +3,10 @@ through Anytype's REST API v2.
 
 It can read this one chat, and post replies, set the status line and mark messages there, and nothing else.
 """
+import datetime
 import http.client
+import re
+import time
 import urllib.error
 from dataclasses import dataclass
 from typing import Iterator, Protocol
@@ -13,6 +16,8 @@ from .web import open_stream
 
 MAX_TEXT = 7900  # UTF-16 units; the server's limit is 8000
 MAX_PAGES = 10
+LATE = 60  # seconds between sending a message and its arrival here that mean this machine was away
+QUIET, POLL, LONGEST = 15, 3, 180  # seconds without a change that count as synced, between looks, and to wait at most
 WORKING = "👀"  # the reaction on a message being worked on
 
 
@@ -24,6 +29,7 @@ class Message:
     author_id: str
     text: str
     reply_to: str = ""
+    late: float = 0  # when it arrived here (Unix time), if that was long after it was sent; else 0
 
 
 class Chat(Protocol):
@@ -34,6 +40,9 @@ class Chat(Protocol):
 
     def messages(self, after: str) -> list[Message]:
         """Messages stored since the state `after` ("" for the recent ones), and those around them, oldest first."""
+
+    def settle(self) -> bool:
+        """Wait until the bot has caught up with what changed elsewhere. False if that took too long."""
 
     def changes(self) -> Iterator[None]:
         """Yields once when connected, then whenever there may be new messages. Ends or raises ChatError if cut off."""
@@ -48,7 +57,22 @@ class Chat(Protocol):
         """Show on the message itself that it is being worked on, or stop showing it. Never raises."""
 
 
+def _late(row):
+    """The state id starts with the time at which this machine stored the message (seen on the bot, not documented)."""
+    try:
+        stored = int(row["state_id"][:8], 16)
+        sent = datetime.datetime.fromisoformat(row["at"].replace("Z", "+00:00")).timestamp()
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return 0
+    return stored if LATE < stored - sent and abs(time.time() - stored) < 10 * 365 * 86400 else 0
+
+
 def _fit(text):
+    """The server counts what is shown, without the addresses of links (checked 2027-01-01)."""
+    plain = re.sub(r"\[((?:\\.|[^\]\\])*)\]\(anytype://[^)]*\)", r"\1", text)
+    if len(plain.encode("utf-16-le")) <= MAX_TEXT * 2:
+        return text
+    text = plain  # cutting could break a link
     data = text.encode("utf-16-le")
     return text if len(data) <= MAX_TEXT * 2 else data[:MAX_TEXT * 2].decode("utf-16-le", errors="ignore") + "\n…"
 
@@ -114,7 +138,7 @@ class DirectChannel(Rest):
         got, before = {}, None
         for _ in range(MAX_PAGES):
             page = self._get(self._chat + "/messages", limit=PAGE, before=before)
-            rows = [Message(m["id"], m.get("state_id") or "", m.get("order") or "", m.get("author_id") or "", m.get("text") or "", m.get("reply_to") or "")
+            rows = [Message(m["id"], m.get("state_id") or "", m.get("order") or "", m.get("author_id") or "", m.get("text") or "", m.get("reply_to") or "", _late(m))
                     for m in page.get("messages") or [] if not m.get("deleted")]
             got.update((m.id, m) for m in rows)
             before = page.get("next_before")
@@ -122,6 +146,37 @@ class DirectChannel(Rest):
             if not page.get("has_more") or not before or not after or all(m.state <= after for m in rows):
                 break
         return sorted(got.values(), key=lambda m: m.order)
+
+    def _snapshot(self):
+        """(what changes while spaces sync, whether some are still loading). The API doesn't say when it is done."""
+        newest = {"sorts": [{"property": "last_modified_date", "direction": "desc"}], "fields": ["last_modified_date"]}
+        seen, loading = [self._get(self._chat + "/messages", limit=1).get("state")], False
+        for space in self.rows("/v2/spaces"):
+            if space["id"] == self.space_id:
+                continue
+            try:
+                found = self._send("POST", f"/v2/spaces/{space['id']}/search?limit={PAGE}", newest)
+            except ChatError as e:
+                if e.code is None or e.fatal:
+                    raise
+                seen.append((space["id"], "not ready"))
+                loading = True
+                continue
+            loading = loading or bool(found.get("warnings"))
+            seen.append((space["id"], found.get("total"), [(r.get("id"), r.get("properties")) for r in found.get("data") or []]))
+        return seen, loading
+
+    def settle(self):
+        began = since = time.monotonic()
+        last = None
+        while time.monotonic() - began < LONGEST:
+            now, loading = self._snapshot()
+            if now != last or loading:
+                last, since = now, time.monotonic()
+            elif time.monotonic() - since >= QUIET:
+                return True
+            time.sleep(POLL)
+        return False
 
     def changes(self):
         try:

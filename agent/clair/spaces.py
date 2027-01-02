@@ -6,17 +6,28 @@ values, searches every space, filters, counts, and returns each match with its v
 """
 import json
 import re
+from collections import Counter
 from dataclasses import dataclass, field, replace
-from itertools import zip_longest
+from itertools import groupby, zip_longest
 
 from .anytype import Refused
 from .knowledge import KnowledgeError
+from .links import Target, add_links, link, sources, without_numbers
 from .memory import LEAVE_OUT, MEANING, NOTE
-from .names import CONDITIONS, BadInput, Test, as_date, as_list, is_empty, match, norm
+from .names import CONDITIONS, BadInput, Test, as_bool, as_date, as_list, as_number, is_empty, match, norm
 from .triggers import ENOUGH, STRONG, phrases, strength
 
-SHOWN = 25  # most matches listed in one result
+WITH_VALUES = 8  # up to this many matches the model gets each one's values, and writes the answer itself
+NO_NAME = "(no name)"
+NUMBERED = 'Put the number after each one you name, like "Fix bike [7]". The program turns it into a link, so the user does not see it.'
+CITED = 3  # most objects under a reply that names none
+SAMPLE, SHOWN = 3, 25  # names in a longer result: a few, or more when the search was for words, as the right one is then among them
+LISTED, LISTED_CHARS = 50, 5000  # most objects, and characters, in a list the code writes for the user
+# The user asks for what isn't done. Not "open my passport task".
+_OPEN = re.compile(r"\b(open|unfinished|incomplete|uncompleted|outstanding|pending)\b|\bnot (yet )?(done|finished|completed?)\b|\b(still|left)\b.*\bto (do|finish)\b", re.I)
+_NOT_OPEN = re.compile(r"^\W*((please|can you|could you)\s+)*open\b|(?<!not )(?<!not yet )\b(done|finished|completed|closed)\b", re.I)
 OVERVIEW_CHARS, BRIEF_CHARS = 4500, 1800  # in the full and the short prompt
+FINISHED = {"done", "complete", "completed", "finished"}  # Status options that mean what a ticked Done checkbox means
 NOTES_CHARS = 1500  # all notes without a trigger together, on top of that
 RECALLED, RECALLED_CHARS = 5, 1500  # most memories given with one question, and their length together
 # On every object and rarely asked about. They still work in `where`.
@@ -60,6 +71,7 @@ class Type:
     name: str
     properties: list[Property]
     count: int = 0
+    refused: set[str] = field(default_factory=set)  # keys the server doesn't know on this type
 
 
 @dataclass
@@ -69,6 +81,7 @@ class Space:
     types: list[Type] = field(default_factory=list)
     properties: list[Property] = field(default_factory=list)
     left_out: bool = False  # from a memory: search it only when the user names it
+    unread: bool = False  # what it holds couldn't be read completely, so a search can miss things
 
 
 def _line(text, most=80):
@@ -93,23 +106,33 @@ def _find(name, things, cutoff=0.75):
 
 
 class AnytypeSpaces:
-    def __init__(self, client, only=None, skip=(), memories=()):
+    def __init__(self, client, only=None, skip=(), memories=(), on_space=lambda number, total, name: None):
         """only: names of the spaces to use; the others are not read at all. None means every space.
         skip: ids of spaces to leave out (the chat with the bot isn't part of the user's knowledge base).
-        memories: what the user asked to remember. Those that don't fit are listed in `unused`, with the reason."""
+        memories: what the user asked to remember. Those that don't fit are listed in `unused`, with the reason.
+        on_space: told about each space before it is read."""
         self._api = client
         self._numbers = {}  # object id -> number; a number never changes during a conversation
         self._objects = []  # number - 1 -> (Space, object id)
         self._names = {}  # object id -> name
         self._members_read = set()
+        self._big = None  # (total, list for the user, names) of the last search, if it was too long for the model to write out
+        self._wants_open = False
+        self._created = {}  # object id -> when, to tell objects with one name apart
+        self._rows = {}  # a line of a list the code wrote -> the same line with a link
+        self._opened, self._few = [], []  # (Space, object id): what the model opened, and the last result if it was a short one
         self.warnings = []
+        self._gaps = {}  # (space id, type key or None) -> (Space, why it couldn't be searched)
         rows = [r for r in client.rows("list_spaces")[0] if r["id"] not in skip]
         if only:
             missing = [n for n in only if n not in [r.get("name") for r in rows]]
             if missing:
                 raise KnowledgeError(f'the bot has no space named "{missing[0]}". It has: {", ".join(str(r.get("name")) for r in rows)}')
             rows = [r for r in rows if r.get("name") in only]
-        self.spaces = [self._load(r) for r in rows]
+        self.spaces = []
+        for n, r in enumerate(rows, 1):
+            on_space(n, len(rows), r.get("name") or r["id"])
+            self.spaces.append(self._load(r))
         self.memories, self.unused, self._notes, self._on_trigger = list(memories), [], [], []
         for m in self.memories:
             try:
@@ -137,6 +160,7 @@ class AnytypeSpaces:
             for p in {p.key: p for t in space.types if t.count for p in t.properties}.values():
                 self._options(space, p)
         except Refused as e:
+            space.unread = True
             self.warnings.append(f'"{space.name}" could not be read completely ({_line(e, 200)})')
         return space
 
@@ -221,6 +245,7 @@ class AnytypeSpaces:
     def recall(self, question):
         """What the user asked to remember that this question calls for, closest first: (text for the model, what was picked).
         It goes with the question, not into the overview, so the preloaded instructions stay the same."""
+        self._wants_open = bool(_OPEN.search(question)) and not _NOT_OPEN.search(question)
         fits = [(strength(m.trigger, question), m) for m in self._on_trigger]
         fits = sorted((f for f in fits if f[0] >= ENOUGH), key=lambda f: (-f[0], not f[1].space))  # one space before all spaces
         lines, picked, left = [], [], RECALLED_CHARS
@@ -289,7 +314,7 @@ class AnytypeSpaces:
         except (BadInput, Refused) as e:
             return f"{e}", True
 
-    def _search(self, arguments):
+    def _search(self, arguments, offer_list=True):
         words, type_name, space_name, where = self._arguments(arguments)
         if space_name:
             spaces, left_out = [self._space(space_name)], []
@@ -303,11 +328,18 @@ class AnytypeSpaces:
 
         found, notes, problems = [], list(without), []
         for space in spaces:
+            kind = _find(type_name, space.types) if type_name else None
+            if space.unread:
+                self._gaps[space.id, "unread"] = space, "Anytype didn't let me read all of it"
             try:
                 matches = self._search_space(space, words, type_name, where, notes)
             except (BadInput, Refused) as e:
                 problems.append((space, e))
+                self._gaps[space.id, kind and kind.key] = space, "Anytype refused the search" if isinstance(e, Refused) else _line(e, 250)
                 continue
+            if matches is not None:  # the model asked again in a way that works here
+                for key in [k for k in self._gaps if k[0] == space.id and k[1] != "unread" and (None in (kind, k[1]) or k[1] == kind.key)]:
+                    del self._gaps[key]
             if matches is not None:
                 found.append((space, matches))
         if not found and problems:
@@ -316,17 +348,140 @@ class AnytypeSpaces:
 
         total = sum(len(m) for _, m in found)
         if not total and words and (type_name or where):
+            if type_name:  # the model may have guessed the type: meeting notes can be Pages
+                rest = self._search({"words": words, "space": space_name})
+                if not rest.startswith("0 matches"):
+                    return f'No {type_name} matches that with the words "{words}". Any type with these words:\n{rest}'
             # The words may just be the model's phrasing. Show what the rest of the request gives.
-            rest = self._search({"type": type_name, "where": where, "space": space_name})
+            rest = self._search({"type": type_name, "where": where, "space": space_name}, offer_list=False)
             return f'No match with the words "{words}". Without them:\n{rest}'
         by_space = [[(s, row, t) for row, t in m] for s, m in found]
         if total > SHOWN:  # a few from every space, not only the first
             listed = [x for group in zip_longest(*by_space) for x in group if x][:SHOWN]
         else:
             listed = [x for group in by_space for x in group]
-        lines = [self._row(*x) for x in listed]
-        lines.append(f"{total} match{'' if total == 1 else 'es'}" + (f", {len(listed)} shown. Narrow the search to see the others." if total > len(listed) else "."))
-        return "\n".join(lines + list(dict.fromkeys(notes)))
+        self._big, self._few = None, []
+        if total > WITH_VALUES:
+            lines = self._summary(listed if words else listed[:SAMPLE], [x for group in by_space for x in group])
+        else:
+            lines = [self._row(*x) for x in listed] + [f"{total} match{'' if total == 1 else 'es'}."] + ([NUMBERED] if total else [])
+            self._few = [(s, row["id"]) for s, row, _ in listed]
+        if not offer_list:
+            self._big, self._few = None, []
+        # Few names and an example: qwen3.5:4b writes out every name it gets, also when told not to.
+        end = ["To look at single ones, search again with words or more conditions. If this is enough, reply with one or two sentences and no list: "
+               f'the program puts the full list under your reply. For example: "You have {total} of them, listed below."'] if self._big else []
+        return "\n".join(lines + list(dict.fromkeys(notes)) + end)
+
+    def _summary(self, listed, found):
+        """What the model gets of a long result: names and totals. Reading and writing out every object takes a local
+        model minutes, and it loses some, so the code writes the list for the user."""
+        total = len(found)
+        named = [f'{self._number(s, row)}. {_line(self._names[row["id"]])}' for s, row, _ in listed]
+        # The names of linked objects cost a request each, so only for what the user gets to see.
+        values = [(self._names[row["id"]], s, t, dict(self._values(s, row.get("properties") or {}, t, n < LISTED)), row["id"]) for n, (s, row, t) in enumerate(found)]
+        # In the list, leave out what is the same for all of them.
+        same = {k for k in {k for v in values for k in v[3]} if len({v[3].get(k) for v in values[:LISTED]}) == 1}
+        several, rows, left = len({s.id for _, s, *_ in values}) > 1, [], LISTED_CHARS
+        for n, (name, space, _, v, object_id) in enumerate([v for v in values[:LISTED] if v[0] != NO_NAME], 1):
+            shown = [f"{k}: {_line(x, 40)}" for k, x in v.items() if k not in same and k != "Tag" and x != "no"][:3]
+            title, rest = _line(name, 100), (f" ({space.name})" if several else "") + (" — " + "; ".join(shown) if shown else "")
+            row = f"{n}. {title}{rest}"
+            left -= len(row) + 1
+            if left < 0:
+                break
+            rows.append(row)
+            self._rows[row] = f"{n}. {link(title, self._target(space, object_id))}{rest}"
+        if total > len(rows):
+            rows.append(f"…and {total - len(rows)} more" + (", some without a name." if any(v[0] == NO_NAME for v in values) else "."))
+        self._big = (total, "\n".join(rows), [v[0] for v in values]) if len(rows) > 1 else None  # Anytype's notes often have no name
+        lines = [f"{total} matches, such as: " + "; ".join(named)]
+        if len({t.name for _, _, t, *_ in values if t}) == 1:  # of different types they say little
+            lines += self._totals(values)
+        return lines
+
+    @staticmethod
+    def _totals(values):
+        """One line per property over all the matches, so that the model can count, add up and compare without reading them."""
+        lines, columns = [], {}
+        for name, _, kind, v, _ in values:
+            for p in kind.properties if kind else []:
+                if p.name in v:
+                    columns.setdefault((p.name, p.format), []).append((v[p.name], name))
+        for (label, fmt), got in columns.items():
+            if fmt == "checkbox":
+                ticked = sum(v == "yes" for v, _ in got)
+                if ticked:
+                    lines.append(f"{_line(label)}: yes {ticked}, no {len(values) - ticked}")
+                continue
+            if fmt == "select":
+                counts = Counter(v for v, _ in got)
+                text = ", ".join(f"{_line(v, 30)} {n}" for v, n in counts.most_common(8)) + (", …" if len(counts) > 8 else "")
+            elif fmt in ("number", "date"):
+                parsed = [(x, n) for x, n in ((as_number(v) if fmt == "number" else as_date(v), n) for v, n in got) if x is not None]
+                if not parsed:
+                    continue
+                low, high = min(parsed, key=lambda p: p[0]), max(parsed, key=lambda p: p[0])
+                if fmt == "number":
+                    total = f"{round(sum(x for x, _ in parsed), 2):.15g}"
+                    text = f"total {total}, lowest {low[0]:.15g} ({_line(low[1], 40)}), highest {high[0]:.15g} ({_line(high[1], 40)})"
+                else:
+                    text = f"earliest {low[0]} ({_line(low[1], 40)}), latest {high[0]} ({_line(high[1], 40)})"
+            else:
+                continue
+            empty = len(values) - len(got)
+            lines.append(f"{_line(label)}: {text}" + (f", empty {empty}" if empty else ""))
+        return lines
+
+    def complete(self, question, reply, last):
+        """See KnowledgeBase."""
+        if not self._big:
+            return reply
+        total, text, names = self._big
+        written = sum(n.casefold() in reply.casefold() for n in names)
+        if written * 2 > total:  # it wrote them out after all
+            return reply + (f"\n\n({total} were found.)" if written < total else "")
+        if last != "search" or re.match(r"\W*how (many|much)\b", question, re.I):
+            return reply  # a count needs no list, and after opening something the answer is about that
+        # The model may start a list with the few names it got. The whole one takes the place of it and what follows.
+        known, kept = [n.casefold() for n in names if n != NO_NAME], []
+        for ln in reply.splitlines():
+            if re.match(r"\s*(\d+[.)]|[-*•])\s", ln) and any(n in ln.casefold() for n in known):
+                break
+            kept.append(ln)
+        return ("\n".join(kept).strip() + "\n\n" + text).strip()
+
+    def cite(self, reply, links=True):
+        """See KnowledgeBase. The code adds the links, so that they always lead to an object that exists."""
+        if not links:
+            return without_numbers(reply, len(self._objects))
+        known = [self._target(s, i) for s, i in self._objects]
+        parts, linked = [], set()
+        for listed, lines in groupby(reply.splitlines(), lambda ln: ln in self._rows):  # the code knows which object each row is
+            if listed:
+                parts += [self._rows[ln] for ln in lines]
+                linked.add("rows")
+            else:
+                text, ids = add_links("\n".join(lines), known)
+                parts.append(text)
+                linked |= ids
+        looked = [self._target(s, i) for s, i in dict.fromkeys((s.id, i) for s, i in self._opened or self._few)]
+        if looked and not linked:
+            parts += ["", "Looked at: " + sources(looked[:CITED]) + (f" and {len(looked) - CITED} more" if len(looked) > CITED else "")]
+        return "\n".join(parts)
+
+    def _target(self, space, object_id):
+        name = self._names[object_id]
+        return Target(object_id, getattr(space, "id", space), "" if name in (NO_NAME, "(unknown object)") else name, self._created.get(object_id, ""))
+
+    def gaps(self, question):
+        """See KnowledgeBase. A name counts only as it is written, so that "work" doesn't hide every space but Work."""
+        named = {s.id for s in self.spaces if re.search(rf"(?<!\w){re.escape(s.name)}(?!\w)", question)}
+        why = {}
+        for space, reason in self._gaps.values():
+            if not named or space.id in named:
+                why.setdefault(space.id, f"{_line(space.name)}. {reason}")
+        return list(why.values())
 
     def _arguments(self, a):
         """Accept the usual variations instead of making the model try again."""
@@ -375,17 +530,74 @@ class AnytypeSpaces:
         whole_space = not type_name and not tests
         rows, seen = [], set()
         for t in [None] if whole_space else types:
-            fields = {p.key for k in (types if t is None else [t]) for p in k.properties} | {p.key for p, _ in tests if p.key != "name"}
+            fields = ({p.key for k in (types if t is None else [t]) for p in k.properties} | {p.key for p, _ in tests if p.key != "name"}
+                      | {p.key for p in self._ticks(space, t)} | {"created_date"})
             request = {"space_id": space.id, "fields": sorted(fields), **({"type": t.key} if t else {}), **({"query": words} if words else {})}
-            got, complete = self._api.rows("search_space", **request)
+            got, complete = self._rows_of(t, request)
+            for prop, test in tests if t else []:
+                done = self._finished(space, prop)
+                by_tick = done and test.wanted == [norm(done)] and any(p.key not in t.refused for p in self._ticks(space, t))
+                if prop.key in t.refused and test.op not in ("is not", "is empty") and not by_tick:  # those hold for a property it lacks
+                    raise BadInput(f'{t.name} in {space.name} has no property "{prop.name}". '
+                                   f'Properties: {", ".join(p.name for p in t.properties) or "none"}')
             if not complete:
                 notes.append(f"Only the first {len(got)} {t.name if t else 'objects'} in {space.name} were checked, so this may be incomplete.")
             for r in got:
                 if r["id"] not in seen:
                     seen.add(r["id"])
-                    self._names[r["id"]] = r.get("name") or "(no name)"
+                    self._names[r["id"]] = r.get("name") or NO_NAME
+                    self._created[r["id"]] = (r.get("properties") or {}).get("created_date") or ""
                     rows.append((r, t or next((k for k in space.types if k.key == r.get("type")), None)))
-        return [(r, t) for r, t in rows if all(test.matches(self._stored(space, r, p)) for p, test in tests)]
+        found, disagree, finished = [], 0, 0
+        asked = any(prop.format in ("select", "multi_select", "checkbox") and norm(prop.name) in ("status", "done") for prop, _ in tests)
+        for r, t in rows:
+            plain = all(test.matches(self._stored(space, r, p)) for p, test in tests)
+            counted = all(test.matches(self._stored(space, r, p, t, test.op)) for p, test in tests)
+            disagree += plain != counted and not any(t and p.key in t.refused for p, _ in tests)  # without a Status nothing disagrees
+            if counted and self._wants_open and not asked and self._is_finished(space, r, t):
+                finished += 1
+            elif counted:
+                found.append((r, t))
+        if finished:
+            notes.append("All of these are open: the done ones are already left out.")  # no number: the model took it for a contradiction
+        if disagree:
+            notes.append(f"In {space.name}, {disagree} whose Done checkbox and Status disagree counted as done.")
+        return found
+
+    def _rows_of(self, kind, request):
+        """search_space, without the fields that the server refuses. With a type it knows only that type's own
+        properties, and Anytype's Done checkbox is on some types that don't list it, so the code can't tell beforehand."""
+        while True:
+            if kind:
+                request["fields"] = [f for f in request["fields"] if f not in kind.refused]
+            try:
+                return self._api.rows("search_space", **request)
+            except Refused as e:
+                unknown = set(re.findall(r'unknown property key "([^"]+)"', str(e))) & set(request["fields"])
+                if not kind or not unknown:
+                    raise
+                kind.refused |= unknown
+
+    # A task can be ticked done with its Status left at To do, or the other way round. Either one makes it done.
+    @staticmethod
+    def _ticks(space, kind):
+        """The checkboxes that mean done. Anytype's own is on every to-do object, even if the type doesn't list it."""
+        own = kind.properties if kind else []
+        return [p for p in space.properties if p.format == "checkbox" and (p.key == "done" or p in own and norm(p.name) == "done")]
+
+    def _finished(self, space, prop):
+        """The option of a Status property that means done, or None."""
+        if norm(prop.name) != "status" or prop.format not in ("select", "multi_select"):
+            return None
+        return next((o for o in self._options(space, prop) or [] if norm(prop.meanings.get(o, o)) in FINISHED), None)
+
+    def _status(self, space, kind):
+        """(the type's Status property, its option that means done), or (None, None)."""
+        for p in kind.properties if kind else []:
+            if norm(p.name) == "status" and p.format in ("select", "multi_select"):
+                done = self._finished(space, p)
+                return (p, done) if done else (None, None)
+        return None, None
 
     @staticmethod
     def _real_options(space, prop, value, notes):
@@ -419,34 +631,61 @@ class AnytypeSpaces:
             notes.append(f'Read the property "{name}" as "{prop.name}".')
         return prop
 
-    def _stored(self, space, row, prop):
+    def _is_finished(self, space, row, kind):
+        stored = row.get("properties") or {}
+        status, done = self._status(space, kind)
+        return any(as_bool(stored.get(p.key)) for p in self._ticks(space, kind)) or bool(status and done in as_list(stored.get(status.key)))
+
+    def _stored(self, space, row, prop, kind=None, op="is empty"):
+        """The value of a property. With the object's type and the condition, Done and Status answer for each other."""
         if prop.key == "name":
             return row.get("name")
-        value = (row.get("properties") or {}).get(prop.key)
+        stored = row.get("properties") or {}
+        value = stored.get(prop.key)
+        if op not in ("is empty", "is not empty"):  # those ask what is filled in
+            status, done = self._status(space, kind)
+            ticks = self._ticks(space, kind)
+            if kind and prop.key in kind.refused:  # asked for the Status of a type that only has the checkbox
+                done = self._finished(space, prop)
+                return [done] if done and any(as_bool(stored.get(p.key)) for p in ticks) else None
+            if prop is status and any(as_bool(stored.get(p.key)) for p in ticks):
+                return [done]
+            if prop in ticks and status and done in as_list(stored.get(status.key)):
+                return True
         return [self._name(space, v) for v in as_list(value)] if prop.format == "objects" else value
 
-    def _row(self, space, row, kind):
-        number = self._numbers.get(row["id"])
-        if number is None:
+    def _number(self, space, row):
+        if row["id"] not in self._numbers:
             self._objects.append((space, row["id"]))
-            number = self._numbers[row["id"]] = len(self._objects)
-        values = self._values(space, row.get("properties") or {}, kind.properties if kind else [])
+            self._numbers[row["id"]] = len(self._objects)
+        return self._numbers[row["id"]]
+
+    def _row(self, space, row, kind):
+        number = self._number(space, row)
+        values = self._values(space, row.get("properties") or {}, kind)
         return (f'{number}. {_line(self._names[row["id"]], 120)} ({kind.name if kind else row.get("type")}, in {space.name})'
                 + (" — " + "; ".join(f"{k}: {_line(v)}" for k, v in values) if values else ""))
 
-    def _values(self, space, stored, properties):
-        out = []
-        for p in properties:
+    def _values(self, space, stored, kind, linked=True):
+        out, ticks = [], self._ticks(space, kind)
+        status, done = self._status(space, kind)
+        ticked = any(as_bool(stored.get(p.key)) for p in ticks)
+        for p in kind.properties if kind else []:
             value = stored.get(p.key)
+            if is_empty(value) and p in ticks:
+                value = False  # never ticked is stored as nothing, and a model takes that for "not known"
             if is_empty(value):
                 continue
             if p.format == "objects":
+                if not linked:
+                    continue
                 value = [self._name(space, v) for v in as_list(value)]
             elif p.format == "date":
                 value = as_date(value) or value
             elif isinstance(value, bool):
                 value = "yes" if value else "no"
-            out.append((p.name, ", ".join(map(str, as_list(value)))))
+            text = ", ".join(map(str, as_list(value)))
+            out.append((p.name, text + (", but ticked as done" if p is status and ticked and done not in as_list(value) else "")))
         return out
 
     def _name(self, space, object_id):
@@ -458,10 +697,10 @@ class AnytypeSpaces:
                     if space.id not in self._members_read:
                         self._members_read.add(space.id)
                         for m in self._api.rows("list_members", space_id=space.id)[0]:
-                            self._names[m["id"]] = m.get("name") or "(no name)"
+                            self._names[m["id"]] = m.get("name") or NO_NAME
                 else:
                     found = self._api.get("get_object", space_id=space.id, object_id=object_id, include="properties")
-                    self._names[object_id] = (found.get("properties") or {}).get("name") or "(no name)"
+                    self._names[object_id] = (found.get("properties") or {}).get("name") or NO_NAME
             except Refused:
                 pass
             self._names.setdefault(object_id, "(unknown object)")
@@ -476,10 +715,11 @@ class AnytypeSpaces:
             raise BadInput("open takes a number from a search result" + (f" (1 to {len(self._objects)})" if self._objects else ". Search first"))
         space, object_id = self._objects[int(ref) - 1]
         doc = self._api.get("get_object", space_id=space.id, object_id=object_id)
+        self._opened.append((space, object_id))
         stored = doc.get("properties") or {}
         kind = next((t for t in space.types if t.key == doc.get("type")), None)
         head = f'{_line(self._names[object_id], 120)} ({kind.name if kind else doc.get("type")}, in {space.name})'
-        values = [f"{k}: {' '.join(v.split())}" for k, v in self._values(space, stored, kind.properties if kind else [])]
+        values = [f"{k}: {' '.join(v.split())}" for k, v in self._values(space, stored, kind)]
         body = [t for t in (self._block(space, b) for b in doc.get("blocks") or [] if isinstance(b, dict)) if t]
         return "\n".join([head, *values, "", "Text:" if body else "It has no text.", *body])
 

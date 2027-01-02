@@ -27,7 +27,7 @@ A keyword in a chat message tells the agent to create a memory. Preferences are 
 Tested 2026-12-31: the bot's key can create types, properties and objects in CLAIRs Space, change them, and delete its own.
 
 ## Bugs that memories don't solve
-Fix these in the code either way:
+**Both fixed in the code on 2027-01-02,** not yet tried on the real bot; see "The code gets the names and formats right" in [`agent/README.md`](../agent/README.md).
 1. **A space that couldn't be searched can go unmentioned.** `search` tells the model "Not searched: ...", but the model can leave it out. The code should add it to the reply. (Seen with "high priority": pennslip-labs has no option "High". The model's lookups weren't recorded, so this cause is likely but not proven.)
 2. **"Open" goes by status, not the done checkbox.** The prompt says "Status is not Done". Many tasks in pennslip-labs are ticked done while their status is still To Do or In Progress.
 
@@ -43,7 +43,7 @@ The first version of those lines stopped the service when there were blank lines
 Clair doesn't sort search results itself: a note about sort order depends on the model following it.
 
 ## Also waiting
-- **Key storage and background service:** a `setup` command that checks the key, saves it privately and picks the owner and the chat space, then `clair.service`. The README's version needs a hand-written `~/.config/clair/env`.
-- **Answer records** as objects in the home space.
+- **Key storage and background service** (built 2027-01-01 as `service install`): a `setup` command that checks the key, saves it privately and picks the owner and the chat space, then `clair.service`. The README's version needs a hand-written `~/.config/clair/env`.
+- **Answer records** as objects in the home space (Phase 3 since 2027-01-01).
 - **Speed:** 1 to 2.5 minutes per answer is slow for a chat.
 - **A new bot on a new computer** would answer old messages again (`ROADMAP.md`, Phase 3).
