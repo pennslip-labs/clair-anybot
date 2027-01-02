@@ -111,6 +111,62 @@ class SpacesTest(unittest.TestCase):
         self.assertIn("Send invoice", text)
         self.assertIn("Not searched: My Home", text)
 
+    def test_gaps_stay_until_the_space_is_searched_after_all(self):
+        high = {"type": "Task", "where": [where("Priority", "is", "High")]}
+        self.assertEqual(self.kb.gaps("q"), [])
+        self.kb.call("search", high)
+        self.assertEqual(len(self.kb.gaps("high priority tasks?")), 1)
+        self.assertIn('Work. Task in Work has no property "Priority"', self.kb.gaps("high priority work?")[0])
+        self.assertEqual(self.kb.gaps("high priority tasks in My Home?"), [])
+        self.assertEqual(len(self.kb.gaps("high priority tasks in Work?")), 1)
+        self.kb.call("search", {"type": "Page"})  # says nothing about the tasks there
+        self.kb.call("search", {"type": "Book"})
+        self.assertEqual(len(self.kb.gaps("q")), 1)
+        self.kb.call("search", {"type": "tasks", "where": [where("Client", "is", "Acme")], "space": "Work"})
+        self.assertEqual(self.kb.gaps("q"), [])
+
+    def test_a_refused_or_partly_read_space_is_a_gap(self):
+        self.data["spaces"].append({"id": "ccc333", "name": "Loading"})
+        kb = AnytypeSpaces(Direct(FakeAnytype(self.data)))
+        self.assertEqual(kb.gaps("q"), [])  # nothing was searched
+        kb.call("search", {"type": "Book"})
+        self.assertEqual(kb.gaps("q"), ["Loading. Anytype didn't let me read all of it"])
+        self.data["types"].pop("bbb222")
+        kb.call("search", {"type": "Task"})
+        self.assertIn("Work. Anytype refused the search", kb.gaps("q"))
+
+    def ticked(self, listed=True):
+        """Home with one task ticked done at To do. listed: whether the type shows the Done checkbox."""
+        types = self.data["types"]["aaa111"]
+        types["Task" if listed else "Goal"] = {**types.get("Task" if listed else "Goal", {}), "Done": {"format": "checkbox"}}
+        if not listed:  # only another type lists it, as Anytype's Goal does for its own
+            self.data["objects"].append({"id": "g", "space": "aaa111", "type": "Goal", "name": "Goal", "markdown": "", "properties": {}})
+        next(o for o in self.data["objects"] if o["name"] == "Order seeds")["properties"]["Done"] = True
+        self.kb = AnytypeSpaces(Direct(FakeAnytype(self.data)))
+
+    def test_a_ticked_task_is_done_whatever_its_status(self):
+        for listed in (True, False):
+            with self.subTest(listed=listed):
+                self.data = home_data()
+                self.ticked(listed)
+                def tasks(prop, condition, value=None): return self.names(type="Task", space="My Home", where=[where(prop, condition, value)])
+                self.assertEqual(tasks("Status", "is not", "Done"), ["Renew passport", "Fix bike"])
+                self.assertEqual(tasks("Status", "is", ["To do", "In progress"]), ["Renew passport", "Fix bike"])
+                self.assertEqual(tasks("Status", "is", "Done"), ["Order seeds", "Paint shed"])
+                self.assertEqual(tasks("Done", "is", False), ["Renew passport", "Fix bike"])  # Paint shed has the Status but no tick
+                self.assertEqual(tasks("Done", "is", True), ["Order seeds", "Paint shed"])
+                self.assertEqual(len(tasks("Status", "is not empty")), 4)
+                text, _ = self.kb.call("search", {"type": "Task", "where": [where("Status", "is not", "Done")]})
+                self.assertIn("In My Home, 1 whose Done checkbox and Status disagree counted as done.", text)
+                self.assertIn("Order seeds (Task, in My Home) — Status: To do, but ticked as done", self.kb.call("search", {"words": "seeds", "type": "Task"})[0])
+
+    def test_done_without_a_status(self):
+        self.data["types"]["bbb222"]["Chore"] = {"Done": {"format": "checkbox"}}
+        self.data["objects"] += [{"id": f"c{i}", "space": "bbb222", "type": "Chore", "name": n, "markdown": "", "properties": p}
+                                 for i, (n, p) in enumerate([("Sweep", {"Done": True}), ("Mop", {})])]
+        self.kb = AnytypeSpaces(Direct(FakeAnytype(self.data)))
+        self.assertEqual(self.names(type="Chore", where=[where("Done", "is", False)]), ["Mop"])
+
     def test_formats(self):
         self.assertEqual(self.names(type="Book", where=[where("Rating", "more than", 3)]), ["Dune"])  # and "abc" in a number doesn't break it
         self.assertEqual(self.names(type="Task", where=[where("Due date", "less than", "2027-02-01")]), ["Renew passport"])

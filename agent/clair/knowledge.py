@@ -27,6 +27,10 @@ class KnowledgeBase(Protocol):
     def call(self, name: str, arguments: dict) -> tuple[str, bool]:
         """(text, is_error) of one tool call. Raises KnowledgeError if there was no answer."""
 
+    def gaps(self, question: str) -> list[str]:
+        """What the searches so far couldn't cover, one line each, in words for the user. The code adds them to
+        the reply, because a model can leave them out. Spaces don't count if the question names another one."""
+
 
 class ToolGate:
     def __init__(self, kb):

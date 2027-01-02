@@ -41,6 +41,15 @@ class AnswerTest(unittest.TestCase):
         self.assertEqual(len(record["model_seconds"]), 2)
 
 
+    def test_what_was_not_searched_is_added_by_the_code(self):
+        kb = FakeKB()
+        kb.gaps = lambda question: ['Work. "Impact" has no option "High"']
+        for model in (FakeModel(says("Three tasks.")), FakeModel(says(""))):
+            turn = answer(model, kb, "q")
+            self.assertTrue(turn.reply.endswith('\n\n(Not searched: Work. "Impact" has no option "High")'), turn.reply)
+            self.assertEqual(len(turn.record()["gaps"]), 1)
+
+
 class InstructionsTest(unittest.TestCase):
     def ask(self, model, method="auto"):
         kb = FakeKB()

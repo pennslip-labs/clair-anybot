@@ -2,7 +2,7 @@
 
 Answers questions from your Anytype spaces with a local model. Phase 2 of [the roadmap](../notes/ROADMAP.md): it changes nothing in the spaces it reads. It answers in the terminal or in an Anytype chat, and keeps [memories](#memories) in a home space you choose (start of Phase 3).
 
-Python 3.10 or newer (tested on 3.13 and 3.15), standard library only.
+Python 3.10 or newer (tested on 3.10, 3.11, 3.13 and 3.15), standard library only.
 
 ## Use it
 Needs [Ollama](https://ollama.com) with `qwen3.5:4b` pulled, and the anytype-cli bot running ([setup](../notes/setup-bot-connection.md)).
@@ -15,13 +15,13 @@ python3 -m clair setup            # choose the home space (needed for memories)
 python3 -m clair ask "When is my passport due?"
 ```
 
-`check` also loads the model, reads the instructions ahead (see below) and prints what the model is told about your spaces, so look there first when an answer is wrong.
+`check` also loads the model, reads the instructions ahead (see below) and prints what the model is told about your spaces, so look there first when an answer is wrong. It says what it is doing at each step, and shows each result as soon as it has it. The first time, loading the model can take minutes; it stops waiting after 10.
 
 `ask` shows only the answer, and under it how the model got its instructions: `[preloaded]`, `[short prompt]` or `[full prompt]`. While testing, add (after `ask`):
 - `--verbose` to see each lookup and how long each model response took
 - `--record FILE` to add the full prompt, lookups, results and reply to a file, one JSON line per question. It holds content from your spaces, so don't commit it.
 
-The exit code is 0 when the model answered, 1 when it didn't and 2 when the command was called wrongly.
+The exit code is 0 when the model answered, 1 when it didn't 2 when the command was called wrongly and 130 when you stopped it. Ctrl+C ends any command with one line that says which step it was in (`serve` ends with 0, as that is how you stop it).
 
 | Setting | Default |
 |---|---|
@@ -138,6 +138,7 @@ python3 -m clair serve            # Ctrl+C stops it
 - **You can see that it is working.** After a second it puts 👀 on your message, and takes it off once the answer is posted. It also sends Anytype's status line ("Looking things up…" with moving dots), which the desktop and iOS code shows. The Android app can't show it (0.50.7 has no code for it), which is why there is a reaction too.
 - **It only writes in that chat and the home space:** replies, the status line, the 👀 and memories you confirmed. Your other spaces stay read-only.
 - **Each message is answered once, oldest first,** also those sent while it was off. The first time, it starts after the bot's last message in the chat.
+- **Stopping it is safe.** With Ctrl+C or `systemctl --user stop clair`, a message it was working on is answered at the next start.
 - **Each question stands alone.** It doesn't remember earlier messages yet (Phase 3).
 - `--space`, `--model` and `--prompt` (before `serve`), and `--time-limit` and `--record` (after it), work as for `ask`.
 
@@ -173,6 +174,7 @@ Offline: a scripted fake model, and fake Ollama and Anytype servers. No key need
 | `clair/chat.py` | The chat interface, and the Direct Channel behind it |
 | `clair/triggers.py` | How closely a question fits a memory's trigger |
 | `clair/memory.py` | Memories: the draft, the yes, and the home space they are written to |
+| `clair/progress.py` | Shows what a command is doing |
 | `clair/settings.py` | What `setup` saves |
 | `clair/rest.py` | Requests to the REST API, for the chat and the home space |
 | `clair/service.py` | The queue and the checkpoint: what is still to be answered |
@@ -188,7 +190,11 @@ With the small MCP tier the model had to list spaces, describe types and write f
    - `open`: the number of a search result, to read its text.
 3. **The code does the rest:** it matches names by spelling variant, plural or clear typo; checks values against the property's format and options; searches every space; filters and counts; and returns each match with its values, so most questions need no `open`.
 
-When something doesn't exist, the error lists what does. Words that match nothing are dropped and the rest of the search is shown. A space that couldn't be searched is always named in the result.
+When something doesn't exist, the error lists what does. Words that match nothing are dropped and the rest of the search is shown.
+
+**What wasn't searched is added to the reply by the code,** not left to the model: `(Not searched: pennslip-labs. "Impact" has no option "High"…)`. It goes away if the model searches that space again in a way that works. If your question names a space, as it is written in Anytype, only that space is reported.
+
+**Done means ticked or Status Done.** Tasks are often ticked with their Status left at To Do, so the code counts a task as done if either says so, in every condition on Status or Done. The result says how many disagreed. Status options called Done, Complete, Completed or Finished count, or one a memory says means done.
 
 Filtering happens in the code, over up to 2,000 objects per type and space (it says so if there are more). That way it doesn't depend on how the server's filters treat empty values, dates and bad data (H1).
 

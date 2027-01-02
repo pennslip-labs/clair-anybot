@@ -27,7 +27,7 @@ A keyword in a chat message tells the agent to create a memory. Preferences are 
 Tested 2026-12-31: the bot's key can create types, properties and objects in CLAIRs Space, change them, and delete its own.
 
 ## Bugs that memories don't solve
-Fix these in the code either way:
+**Both fixed in the code on 2027-01-02,** not yet tried on the real bot; see "The code gets the names and formats right" in [`agent/README.md`](../agent/README.md).
 1. **A space that couldn't be searched can go unmentioned.** `search` tells the model "Not searched: ...", but the model can leave it out. The code should add it to the reply. (Seen with "high priority": pennslip-labs has no option "High". The model's lookups weren't recorded, so this cause is likely but not proven.)
 2. **"Open" goes by status, not the done checkbox.** The prompt says "Status is not Done". Many tasks in pennslip-labs are ticked done while their status is still To Do or In Progress.
 

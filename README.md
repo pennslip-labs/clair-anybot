@@ -3,7 +3,7 @@ A local-first AI agent for [Anytype](https://anytype.io). You message it in an A
 
 **CLAIR** stands for **C**onduit for **L**inked **A**utonomous **I**ntelligence **R**esponse: it's the link between your Anytype spaces and the AI model that answers you.
 
-> **In development.** The read-only agent can answer a question [from the terminal](agent/README.md); the Anytype chat comes next. The [Claude Code plugin](#the-claude-code-plugin-works-today) in this repo works today.
+> **In development.** The read-only agent answers questions [from the terminal and in an Anytype chat](agent/README.md). The [Claude Code plugin](#the-claude-code-plugin-works-today) in this repo works today.
 
 ## What it will do
 - **Live in Anytype.** You talk to it in a private Anytype chat, including from your phone. Messages sent while the computer is off are answered once it's back on.
@@ -31,7 +31,7 @@ Anytype chat  <-->  agent  <-->  model (Ollama first, cloud later)
 | Phase | What | State |
 |---|---|---|
 | 1 | Test the native MCP and choose a local model | Done |
-| 2 | Read-only agent in an Anytype chat (MVP) | **In progress**: answers from the phone in a private chat; two fixes and background running are left |
+| 2 | Read-only agent in an Anytype chat (MVP) | **In progress**: answers from the phone in a private chat; object links, waiting for sync and background running are left |
 | 3 | Memory and search | **In progress**: memories created from the chat work |
 | 4 | Writes from chat, with checks and confirmation | Planned |
 | After 4 | Tools and prompts stored as objects in your space, and optional shared memories | Planned |

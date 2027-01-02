@@ -135,6 +135,26 @@ class QueueTest(unittest.TestCase):
         self.assertEqual(chat.posted, [("a", FAILED), ("b", "fine")])
         self.assertIn("TypeError", "".join(log))
 
+    def test_being_told_to_stop_is_not_a_failed_attempt(self):
+        chat = FakeChat(msg("a", 1))
+        def stopped(q):
+            raise KeyboardInterrupt
+        for _ in range(3):
+            with self.assertRaises(KeyboardInterrupt):
+                self.service(chat, stopped).follow()
+        self.assertEqual(chat.posted, [])
+        self.service(chat).follow()
+        self.assertEqual(chat.posted, [("a", "A: q")])
+
+    def test_stopping_takes_the_mark_away(self):
+        chat = FakeChat(msg("a", 1))
+        def stopped(q):
+            time.sleep(0.1)
+            raise KeyboardInterrupt
+        with mock.patch("clair.service.MARK_AFTER", 0.01), self.assertRaises(KeyboardInterrupt):
+            self.service(chat, stopped).follow()
+        self.assertEqual([m[:2] for m in chat.marks], [("a", True), ("a", False)])
+
     def test_a_message_without_text(self):
         chat = FakeChat(msg("a", 1, text=" "))
         self.service(chat).catch_up()

@@ -57,6 +57,10 @@ class Checkpoint:
         self._db.execute("INSERT OR REPLACE INTO message VALUES (?, ?, 0)", (message_id, before + 1))
         return before
 
+    def stopped(self, message_id):
+        """The attempt was cut short because the service was told to stop, so it doesn't count."""
+        self._db.execute("UPDATE message SET attempts = attempts - 1 WHERE id = ? AND attempts > 0", (message_id,))
+
     def done(self, message_id):
         self._db.execute("INSERT OR REPLACE INTO message VALUES (?, 0, 1)", (message_id,))
 
@@ -108,6 +112,15 @@ class Service:
                 return count
 
     def _answer(self, message):
+        try:
+            self._answer_once(message)
+        except KeyboardInterrupt:  # told to stop: that isn't the message's fault, and it is answered at the next start
+            self._checkpoint.stopped(message.id)
+            if message.id in self._marked:
+                self._chat.mark(message, False)
+            raise
+
+    def _answer_once(self, message):
         began, text, attempts = time.monotonic(), self._unsent.get(message.id), 0
         if text is not None:
             pass  # answered already, only the posting failed

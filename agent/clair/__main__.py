@@ -8,6 +8,7 @@
 import argparse
 import json
 import os
+import signal
 import sys
 import time
 
@@ -19,13 +20,18 @@ from .loop import TIME_LIMIT, answer, describe_call, describe_memories
 from .memory import Desk, HomeSpace, load
 from .model import ModelError
 from .ollama import DEFAULT_MODEL, OllamaModel
+from .progress import Progress
 from .prompt import instruct
 from .rest import ChatError, Rest
 from .service import Checkpoint, Service, default_path, keep_trying
 from .spaces import AnytypeSpaces
 
 
+progress = Progress()
+
+
 def note(text):
+    progress.clear()
     print(text, file=sys.stderr, flush=True)
 
 
@@ -35,12 +41,16 @@ def save_record(path, turn):
         f.write(json.dumps(turn.record(), ensure_ascii=False) + "\n")
 
 
-def spaces_of(client, a, home, skip=()):
+def stop(*_):
+    raise KeyboardInterrupt
+
+
+def spaces_of(client, a, home, skip=(), on_space=lambda number, total, name: None):
     """The knowledge base, with the memories of the home space (if there is one) applied. The home space itself isn't searched."""
     if home is None:
-        return AnytypeSpaces(client, a.space, skip)
+        return AnytypeSpaces(client, a.space, skip, on_space=on_space)
     home.check()  # someone may have joined since
-    return AnytypeSpaces(client, a.space, {*skip, home.space_id}, load(client, home.space_id))
+    return AnytypeSpaces(client, a.space, {*skip, home.space_id}, load(client, home.space_id), on_space)
 
 
 def setup(a, key, saved, ask=input):
@@ -48,10 +58,12 @@ def setup(a, key, saved, ask=input):
     base_url, owner = os.environ.get("ANYTYPE_API_BASE_URL"), os.environ.get("CLAIR_OWNER", "").strip()
     rest = Rest(key, base_url)
     can, cannot = [], []
+    progress.step("Reading the bot's spaces and their members")
     for space in rest.rows("/v2/spaces"):
         members, _, other = rest.pair(space["id"])
         fits = other and other.get("role") == "owner" and other.get("identity") and owner in ("", other["identity"])
         (can if fits else cannot).append((space, members, other))
+    progress.done()
     if not can:
         note("No space can be the home space yet. In Anytype, make a new space, add only the bot to it as Editor, and run this again.")
         return 1
@@ -143,21 +155,39 @@ def serve(a, key, model, saved):
                 note(f"Error: {e}")
 
         if service is None:
-            note(f'Answering in "{chat.space_name}". Memories: {f'in "{home.name}"' if home else 'off (run setup)'}. Stop with Ctrl+C.')
+            kept = f'in "{home.name}"' if home else "off (run setup)"
+            note(f'Answering in "{chat.space_name}". Memories: {kept}. Stop with Ctrl+C.')
             service = Service(chat, checkpoint, respond, prepare, note, desk.handle)
         else:  # keeps answers that couldn't be posted
             service.reconnect(chat, respond, prepare)
         service.follow()
 
+    before = signal.signal(signal.SIGTERM, stop)  # what systemctl stop sends
     try:
         keep_trying(connect, note)
     except KeyboardInterrupt:
+        note("Stopped.")
         return 0
     finally:
+        signal.signal(signal.SIGTERM, before)
         checkpoint.close()
 
 
 def main(argv=None):
+    """Run a command. Returns its exit code: 130 if it was stopped with Ctrl+C."""
+    progress.keep = False
+    try:
+        return run(argv)
+    except KeyboardInterrupt:
+        during, progress.keep = progress.text, False
+        progress.done()
+        note(f"Stopped during this step: {during}." if during else "Stopped.")
+        return 130
+    finally:
+        progress.done()
+
+
+def run(argv):
     p = argparse.ArgumentParser(prog="clair", description="Answer questions from your Anytype spaces with a local model. It changes nothing in them, "
                                                                  "and keeps memories in a home space you choose.",
                                 epilog="Environment: ANYTYPE_API_KEY (the bot's key, required), ANYTYPE_API_BASE_URL, OLLAMA_HOST, "
@@ -180,13 +210,13 @@ def main(argv=None):
     ask.add_argument("--verbose", action="store_true", help="also show the lookups and timings")
     ask.add_argument("--record", metavar="FILE", help="add the prompt, lookups and reply to FILE, one JSON line per question. "
                                                       "It holds content from your spaces")
-    run = sub.add_parser("serve", help="answer the owner's messages in their Direct Channel with the bot")
-    run.add_argument("--time-limit", type=float, default=TIME_LIMIT, help=f"seconds per question (default {TIME_LIMIT})")
-    run.add_argument("--record", metavar="FILE", help="as for ask")
-    run.add_argument("--chat-space", metavar="NAME", default=os.environ.get("CLAIR_CHAT_SPACE", "").strip() or None,
+    chat = sub.add_parser("serve", help="answer the owner's messages in their Direct Channel with the bot")
+    chat.add_argument("--time-limit", type=float, default=TIME_LIMIT, help=f"seconds per question (default {TIME_LIMIT})")
+    chat.add_argument("--record", metavar="FILE", help="as for ask")
+    chat.add_argument("--chat-space", metavar="NAME", default=os.environ.get("CLAIR_CHAT_SPACE", "").strip() or None,
                      help='answer in this space\'s chat. Only you and the bot may be in it. "" is the Direct Channel '
                           "(default: CLAIR_CHAT_SPACE, else the home space, else the Direct Channel)")
-    run.add_argument("--state", metavar="FILE", help=f"where to remember what was answered (default {default_path()})")
+    chat.add_argument("--state", metavar="FILE", help=f"where to remember what was answered (default {default_path()})")
     a = p.parse_args(argv)
 
     key = os.environ.get("ANYTYPE_API_KEY", "").strip()
@@ -204,6 +234,7 @@ def main(argv=None):
         except ChatError as e:
             note(f"Error: {e}")
             return 1
+    progress.keep = a.command == "check"
     model = OllamaModel(a.model, a.think == "on", os.environ.get("OLLAMA_HOST"), a.num_ctx)
     if a.command == "serve":
         try:
@@ -212,31 +243,44 @@ def main(argv=None):
             note(f"Error: {e}")
             return 1
     try:
-        for warning in model.prepare():
+        progress.step("Checking Ollama")
+        warnings = model.prepare()
+        progress.done()
+        for warning in warnings:
             note("Warning: " + warning)
+        if a.command == "check":  # each result as soon as it is known
+            print(f"Model: {model.name}, thinking {a.think}, Ollama {model.version}", flush=True)
+        progress.step("Connecting to Anytype")
         base_url = os.environ.get("ANYTYPE_API_BASE_URL")
         home = HomeSpace(key, saved.get("owner", ""), saved["home_space"], base_url) if saved.get("home_space") else None
         with AnytypeMCP(key, base_url) as client:
             start = time.monotonic()
-            kb = spaces_of(client, a, home)
+            kb = spaces_of(client, a, home, on_space=lambda n, total, name: progress.step(f"Reading space {n} of {total}, {name}"))
             loaded = time.monotonic() - start
+            progress.done()
+            if a.command == "check":
+                print(f"Anytype: {client.url}, read in {loaded:.1f} s", flush=True)
             for warning in kb.warnings:
                 note("Warning: " + warning)
             for memory, why in kb.unused:
                 note(f'Warning: the memory "{memory.describe()}" isn\'t in use ({why})')
             start = time.monotonic()
+            progress.step(f"Loading {model.name} and reading the instructions. This can take minutes the first time")
             ready = instruct(model, kb, ToolGate(kb).tools, a.prompt)
+            progress.done()
             took = f"{time.monotonic() - start:.1f} s"
             if a.command == "check":
-                print(f"Model: {model.name}, thinking {a.think}, Ollama {model.version}")
                 print(f"Instructions: [{ready.method}] {ready.reason or 'in ' + took}")
-                print(f"Anytype: {client.url}, read in {loaded:.1f} s. The model is told this:\n\n{ready.system}")
+                print(f"The model is told this:\n\n{ready.system}")
                 return 0
             if a.verbose:
                 note(f"  instructions: {ready.method}, {took}" + (f" ({ready.reason})" if ready.reason else ""))
+            progress.step("Looking things up")
             turn = answer(model, kb, a.question, time_limit=a.time_limit, instructions=ready,
                           on_call=(lambda c: note("  " + describe_call(c))) if a.verbose else None)
+            progress.done()
     except (ModelError, KnowledgeError, ChatError) as e:
+        progress.done()
         note(f"Error: {e}")
         return 1
     if a.verbose:

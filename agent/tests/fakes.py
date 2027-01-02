@@ -53,6 +53,9 @@ class FakeKB:
     def recall(self, question):
         return "", []
 
+    def gaps(self, question):
+        return []
+
     def tools(self):
         return TOOLS
 

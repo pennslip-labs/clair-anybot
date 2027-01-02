@@ -3,6 +3,9 @@ import contextlib
 import io
 import json
 import os
+import signal
+import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -139,6 +142,13 @@ class OllamaTest(unittest.TestCase):
             OllamaModel(host="http://127.0.0.1:1").prepare()
         self.assertEqual(e.exception.kind, "unavailable")
 
+    def test_preloading_has_one_time_limit_for_everything(self):
+        def handler(method, path, headers, body):
+            time.sleep(0.2)
+            return 200, {}, {}
+        with FakeServer(handler) as s, mock.patch("clair.ollama.free_memory", return_value=8):
+            self.assertIn("took more than", OllamaModel(host=s.url).preload("Rules", TOOL, 0.3))
+
     def test_split_thinking(self):
         for content, want in [("hi", ("hi", "")), ("<think>a</think>hi", ("hi", "a")), ("a</think>hi", ("hi", "a")),
                               ("<think>never closed", ("", "never closed")), ("x <think>a</think>y", ("x y", "a"))]:
@@ -213,6 +223,47 @@ class CommandTest(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertIn("[preloaded]", out)
             self.assertIn("- Task: Status [To do, In progress, Done]", out)
+
+    def test_check_says_what_it_is_doing_before_each_step(self):
+        with ollama([message(content="x")]) as o, FakeAnytype(home_data()).serve() as b:
+            code, out, err = self.run_main(["check"], {"ANYTYPE_API_KEY": "KEY", "ANYTYPE_API_BASE_URL": b.url, "OLLAMA_HOST": o.url})
+        self.assertEqual(err.splitlines(), ["Checking Ollama…", "Connecting to Anytype…", "Reading space 1 of 2, My Home…", "Reading space 2 of 2, Work…",
+                                            "Loading qwen3.5:4b and reading the instructions. This can take minutes the first time…"])
+        self.assertEqual([ln.split(":")[0] for ln in out.splitlines()[:3]], ["Model", "Anytype", "Instructions"])
+
+    def test_ctrl_c_ends_any_command_with_one_line(self):
+        def stop(*a, **k):
+            raise KeyboardInterrupt
+        with ollama([message(content="x")]) as o, FakeAnytype(home_data()).serve() as b:
+            env = {"ANYTYPE_API_KEY": "KEY", "ANYTYPE_API_BASE_URL": b.url, "OLLAMA_HOST": o.url}
+            for argv, where, step in ((["check"], "clair.__main__.instruct", "Loading"), (["check"], "clair.spaces.AnytypeSpaces._load", "Reading space 1"),
+                                      (["ask", "q"], "clair.__main__.answer", "Looking"), (["setup"], "clair.__main__.Rest.rows", "Reading the bot")):
+                with self.subTest(argv=argv, where=where), mock.patch(where, stop):
+                    before = len([r for r in b.requests if r[0] == "DELETE"])
+                    code, _, err = self.run_main(argv, env)
+                    self.assertEqual(code, 130)
+                    self.assertTrue(err.splitlines()[-1].startswith(f"Stopped during this step: {step}"), err)
+                    self.assertNotIn("Traceback", err)
+                    self.assertEqual(len([r for r in b.requests if r[0] == "DELETE"]) - before, int(argv != ["setup"]))  # the session was closed
+
+    def test_a_real_signal_while_the_server_is_silent(self):
+        def silent(method, path, headers, body):
+            time.sleep(3)
+            return 200, {}, {}
+        with FakeServer(silent) as s:
+            run = subprocess.Popen([sys.executable, "-m", "clair", "check"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                   cwd=os.path.dirname(os.path.dirname(__file__)), env={**os.environ, "ANYTYPE_API_KEY": "KEY", "OLLAMA_HOST": s.url})
+            self.assertEqual(run.stderr.readline(), "Checking Ollama…\n")  # said before the answer came
+            run.send_signal(signal.SIGINT)
+            _, err = run.communicate(timeout=10)
+        self.assertEqual((run.returncode, err), (130, "Stopped during this step: Checking Ollama.\n"))
+
+    def test_systemctl_stop_ends_serve_cleanly(self):
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch("clair.__main__.DirectChannel", side_effect=lambda *a: os.kill(os.getpid(), signal.SIGTERM) or time.sleep(5)):
+            before = signal.getsignal(signal.SIGTERM)
+            code, _, err = self.run_main(["serve", "--state", os.path.join(d, "s.db")], {"ANYTYPE_API_KEY": "KEY", "CLAIR_OWNER": "x"})
+            self.assertEqual((code, err, signal.getsignal(signal.SIGTERM)), (0, "Stopped.\n", before))
 
     def test_serve_answers_in_the_chat(self):
         chat = FakeChat(msg("m1", 1, text="When?"))
