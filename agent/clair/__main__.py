@@ -178,7 +178,10 @@ def main(argv=None):
     progress.keep = False
     try:
         return run(argv)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, RuntimeError) as e:
+        # Ctrl+C at a bad moment inside Python's own locks comes out as a RuntimeError.
+        if not isinstance(e, KeyboardInterrupt) and not isinstance(e.__context__, KeyboardInterrupt):
+            raise
         during, progress.keep = progress.text, False
         progress.done()
         note(f"Stopped during this step: {during}." if during else "Stopped.")

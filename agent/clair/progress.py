@@ -21,15 +21,15 @@ class Progress:
         """Start a step, which ends the one before it."""
         with self._lock:
             self.done()
+            if self._ticker is None:
+                self._ticker = threading.Thread(target=self._tick, daemon=True)
+                self._ticker.start()
             self.text, self._began = text, time.monotonic()
             self._told = self._began
             if sys.stderr.isatty():
                 self._draw()
             elif self.keep:
                 print(text + "…", file=sys.stderr, flush=True)
-            if self._ticker is None:
-                self._ticker = threading.Thread(target=self._tick, daemon=True)
-                self._ticker.start()
 
     def done(self):
         """End the current step, if there is one."""

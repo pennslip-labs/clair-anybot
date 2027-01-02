@@ -246,6 +246,17 @@ class CommandTest(unittest.TestCase):
                     self.assertNotIn("Traceback", err)
                     self.assertEqual(len([r for r in b.requests if r[0] == "DELETE"]) - before, int(argv != ["setup"]))  # the session was closed
 
+    def test_ctrl_c_that_comes_out_as_another_error(self):
+        def stop(*a, **k):
+            try:
+                raise KeyboardInterrupt
+            finally:
+                raise RuntimeError("cannot release un-acquired lock")
+        with mock.patch("clair.__main__.run", stop):
+            self.assertEqual(self.run_main(["check"], {})[::2], (130, "Stopped.\n"))
+        with mock.patch("clair.__main__.run", side_effect=RuntimeError("a bug")), self.assertRaises(RuntimeError):
+            main(["check"])
+
     def test_a_real_signal_while_the_server_is_silent(self):
         def silent(method, path, headers, body):
             time.sleep(3)

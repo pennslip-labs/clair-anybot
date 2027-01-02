@@ -31,6 +31,9 @@ class KnowledgeBase(Protocol):
         """What the searches so far couldn't cover, one line each, in words for the user. The code adds them to
         the reply, because a model can leave them out. Spaces don't count if the question names another one."""
 
+    def cut(self) -> str:
+        """"" or one sentence for the user: the last search found more than it listed. The code adds it too."""
+
 
 class ToolGate:
     def __init__(self, kb):

@@ -61,6 +61,7 @@ class Type:
     name: str
     properties: list[Property]
     count: int = 0
+    refused: set[str] = field(default_factory=set)  # keys the server doesn't know on this type
 
 
 @dataclass
@@ -105,6 +106,7 @@ class AnytypeSpaces:
         self._objects = []  # number - 1 -> (Space, object id)
         self._names = {}  # object id -> name
         self._members_read = set()
+        self._cut = ""
         self.warnings = []
         self._gaps = {}  # (space id, type key or None) -> (Space, why it couldn't be searched)
         rows = [r for r in client.rows("list_spaces")[0] if r["id"] not in skip]
@@ -339,9 +341,14 @@ class AnytypeSpaces:
             listed = [x for group in zip_longest(*by_space) for x in group if x][:SHOWN]
         else:
             listed = [x for group in by_space for x in group]
+        self._cut = f"The search found {total} matches, but only {len(listed)} were listed for me." if total > len(listed) else ""
         lines = [self._row(*x) for x in listed]
-        lines.append(f"{total} match{'' if total == 1 else 'es'}" + (f", {len(listed)} shown. Narrow the search to see the others." if total > len(listed) else "."))
+        lines.append(f"{total} match{'' if total == 1 else 'es'}" + (f" in all, but only {len(listed)} are listed here. Tell the user both numbers, or narrow the search." if total > len(listed) else "."))
         return "\n".join(lines + list(dict.fromkeys(notes)))
+
+    def cut(self):
+        """See KnowledgeBase."""
+        return self._cut
 
     def gaps(self, question):
         """See KnowledgeBase. A name counts only as it is written, so that "work" doesn't hide every space but Work."""
@@ -402,7 +409,13 @@ class AnytypeSpaces:
             fields = ({p.key for k in (types if t is None else [t]) for p in k.properties} | {p.key for p, _ in tests if p.key != "name"}
                       | {p.key for p in self._ticks(space, t)})
             request = {"space_id": space.id, "fields": sorted(fields), **({"type": t.key} if t else {}), **({"query": words} if words else {})}
-            got, complete = self._api.rows("search_space", **request)
+            got, complete = self._rows_of(t, request)
+            for prop, test in tests if t else []:
+                done = self._finished(space, prop)
+                by_tick = done and test.wanted == [norm(done)] and any(p.key not in t.refused for p in self._ticks(space, t))
+                if prop.key in t.refused and test.op not in ("is not", "is empty") and not by_tick:  # those hold for a property it lacks
+                    raise BadInput(f'{t.name} in {space.name} has no property "{prop.name}". '
+                                   f'Properties: {", ".join(p.name for p in t.properties) or "none"}')
             if not complete:
                 notes.append(f"Only the first {len(got)} {t.name if t else 'objects'} in {space.name} were checked, so this may be incomplete.")
             for r in got:
@@ -414,12 +427,26 @@ class AnytypeSpaces:
         for r, t in rows:
             plain = all(test.matches(self._stored(space, r, p)) for p, test in tests)
             counted = all(test.matches(self._stored(space, r, p, t, test.op)) for p, test in tests)
-            disagree += plain != counted
+            disagree += plain != counted and not any(t and p.key in t.refused for p, _ in tests)  # without a Status nothing disagrees
             if counted:
                 found.append((r, t))
         if disagree:
             notes.append(f"In {space.name}, {disagree} whose Done checkbox and Status disagree counted as done.")
         return found
+
+    def _rows_of(self, kind, request):
+        """search_space, without the fields that the server refuses. With a type it knows only that type's own
+        properties, and Anytype's Done checkbox is on some types that don't list it, so the code can't tell beforehand."""
+        while True:
+            if kind:
+                request["fields"] = [f for f in request["fields"] if f not in kind.refused]
+            try:
+                return self._api.rows("search_space", **request)
+            except Refused as e:
+                unknown = set(re.findall(r'unknown property key "([^"]+)"', str(e))) & set(request["fields"])
+                if not kind or not unknown:
+                    raise
+                kind.refused |= unknown
 
     # A task can be ticked done with its Status left at To do, or the other way round. Either one makes it done.
     @staticmethod
@@ -428,11 +455,17 @@ class AnytypeSpaces:
         own = kind.properties if kind else []
         return [p for p in space.properties if p.format == "checkbox" and (p.key == "done" or p in own and norm(p.name) == "done")]
 
+    def _finished(self, space, prop):
+        """The option of a Status property that means done, or None."""
+        if norm(prop.name) != "status" or prop.format not in ("select", "multi_select"):
+            return None
+        return next((o for o in self._options(space, prop) or [] if norm(prop.meanings.get(o, o)) in FINISHED), None)
+
     def _status(self, space, kind):
         """(the type's Status property, its option that means done), or (None, None)."""
         for p in kind.properties if kind else []:
             if norm(p.name) == "status" and p.format in ("select", "multi_select"):
-                done = next((o for o in self._options(space, p) or [] if norm(p.meanings.get(o, o)) in FINISHED), None)
+                done = self._finished(space, p)
                 return (p, done) if done else (None, None)
         return None, None
 
@@ -477,6 +510,9 @@ class AnytypeSpaces:
         if op not in ("is empty", "is not empty"):  # those ask what is filled in
             status, done = self._status(space, kind)
             ticks = self._ticks(space, kind)
+            if kind and prop.key in kind.refused:  # asked for the Status of a type that only has the checkbox
+                done = self._finished(space, prop)
+                return [done] if done and any(as_bool(stored.get(p.key)) for p in ticks) else None
             if prop is status and any(as_bool(stored.get(p.key)) for p in ticks):
                 return [done]
             if prop in ticks and status and done in as_list(stored.get(status.key)):

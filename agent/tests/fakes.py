@@ -56,6 +56,9 @@ class FakeKB:
     def gaps(self, question):
         return []
 
+    def cut(self):
+        return ""
+
     def tools(self):
         return TOOLS
 
@@ -103,6 +106,12 @@ class FakeAnytype:
         if operation == "list_members":
             return self._page([{"id": "_participant_me", "name": "Sam"}], a)
         if operation == "search_space":
+            if a.get("type"):  # then the real server knows only that type's properties
+                name = next(t for t in types if self.key(t) == a["type"])
+                known = {self.key(p) for p in types[name]} | {"name", "type", "creator", "created_date"} | set(d.get("unlisted", []))
+                for f in a.get("fields", []):
+                    if f not in known:
+                        return f'unknown property keys\n  /fields/0: unknown property key "{f}" — known property keys: {", ".join(sorted(known))}'
             words = str(a.get("query", "")).lower().split()
             rows = [{"id": o["id"], "name": o["name"], "type": self.key(o["type"]),
                      "properties": {k: v for k, v in self._props(o).items() if k in a.get("fields", [])}}

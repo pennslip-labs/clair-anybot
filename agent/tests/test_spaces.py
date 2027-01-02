@@ -140,6 +140,7 @@ class SpacesTest(unittest.TestCase):
         types = self.data["types"]["aaa111"]
         types["Task" if listed else "Goal"] = {**types.get("Task" if listed else "Goal", {}), "Done": {"format": "checkbox"}}
         if not listed:  # only another type lists it, as Anytype's Goal does for its own
+            self.data["unlisted"] = ["done"]
             self.data["objects"].append({"id": "g", "space": "aaa111", "type": "Goal", "name": "Goal", "markdown": "", "properties": {}})
         next(o for o in self.data["objects"] if o["name"] == "Order seeds")["properties"]["Done"] = True
         self.kb = AnytypeSpaces(Direct(FakeAnytype(self.data)))
@@ -160,12 +161,29 @@ class SpacesTest(unittest.TestCase):
                 self.assertIn("In My Home, 1 whose Done checkbox and Status disagree counted as done.", text)
                 self.assertIn("Order seeds (Task, in My Home) — Status: To do, but ticked as done", self.kb.call("search", {"words": "seeds", "type": "Task"})[0])
 
+    def test_a_property_the_server_does_not_know_on_a_type(self):
+        """It refuses the whole search then. Seen 2027-01-01: no type without a Done checkbox could be searched."""
+        self.data["types"]["aaa111"]["Goal"] = {"Done": {"format": "checkbox"}}  # so the space has the checkbox
+        self.data["types"]["aaa111"]["Chore"] = {"Effort": {"format": "text"}}
+        self.data["objects"] += [{"id": i, "space": "aaa111", "type": t, "name": t + " 1", "markdown": "", "properties": {}} for i, t in (("g", "Goal"), ("c", "Chore"))]
+        self.kb = AnytypeSpaces(Direct(FakeAnytype(self.data)))
+        self.assertEqual(self.names(type="Book", where=[where("Rating", "more than", 3)]), ["Dune"])
+        self.assertEqual(self.names(type="Chore", where=[where("Status", "is not", "Done")]), ["Chore 1"])
+        text, error = self.kb.call("search", {"type": "Chore", "where": [where("Status", "is", "To do")]})
+        self.assertTrue(error)
+        self.assertIn('has no property "Status". Properties: Effort', text)
+
     def test_done_without_a_status(self):
         self.data["types"]["bbb222"]["Chore"] = {"Done": {"format": "checkbox"}}
         self.data["objects"] += [{"id": f"c{i}", "space": "bbb222", "type": "Chore", "name": n, "markdown": "", "properties": p}
                                  for i, (n, p) in enumerate([("Sweep", {"Done": True}), ("Mop", {})])]
         self.kb = AnytypeSpaces(Direct(FakeAnytype(self.data)))
         self.assertEqual(self.names(type="Chore", where=[where("Done", "is", False)]), ["Mop"])
+        # The model asks for Status anyway, which another type in the space has.
+        self.assertEqual(self.names(type="Chore", where=[where("Status", "is not", "Done")]), ["Mop"])
+        self.assertEqual(self.names(type="Chore", where=[where("Status", "is", "Done")]), ["Sweep"])
+        self.assertNotIn("disagree", self.kb.call("search", {"type": "Chore", "where": [where("Status", "is not", "Done")]})[0])
+        self.assertTrue(self.kb.call("search", {"type": "Chore", "where": [where("Status", "is", "To do")]})[1])
 
     def test_formats(self):
         self.assertEqual(self.names(type="Book", where=[where("Rating", "more than", 3)]), ["Dune"])  # and "abc" in a number doesn't break it
@@ -205,7 +223,10 @@ class SpacesTest(unittest.TestCase):
         task = self.data["objects"][0]
         self.data["objects"] += [{**task, "id": f"x{i}", "name": f"Extra {i}"} for i in range(250)]
         text, _ = self.kb.call("search", {"type": "Task"})
-        self.assertIn("255 matches, 25 shown", text)
+        self.assertIn("255 matches in all, but only 25 are listed here", text)
+        self.assertIn("255 matches, but only 25", self.kb.cut())
+        self.kb.call("search", {"type": "Book"})
+        self.assertEqual(self.kb.cut(), "")
         self.assertIn("Send invoice", text)  # the other space isn't crowded out
 
     def test_only_the_named_spaces_are_read(self):

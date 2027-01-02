@@ -115,6 +115,8 @@ def answer(model, kb, question, max_steps=MAX_STEPS, time_limit=TIME_LIMIT, on_c
     turn.reply = text or _fallback(turn, reason)
     if turn.by_model and any(c.refused for c in turn.calls):
         turn.reply += "\n\n" + READ_ONLY_NOTE
+    if turn.by_model and kb.cut():
+        turn.reply += f"\n\n({kb.cut()})"
     turn.gaps = kb.gaps(question)
     if turn.gaps:
         turn.reply += "\n\n" + "\n".join(f"(Not searched: {g})" for g in turn.gaps)
