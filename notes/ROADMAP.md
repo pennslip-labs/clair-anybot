@@ -85,7 +85,7 @@ The bot can read every space it has joined, so without these rules anyone who ca
 
 - `systemd --user` service watching your private chat with the bot, and no other (once #25 is built: every chat in the home space). It keeps a SQLite checkpoint (`state_id`), answers queued messages oldest first, sets the status line while working and links objects in replies.
 - **Several chats (moved here from Phase 3 on 2027-01-02, #25).** With everything in one chat, real questions and test prompts get mixed up, and it is hard to scroll back to an earlier conversation.
-  - **You group them as you like:** make a chat in the home space for a topic, a project or testing, and name it yourself. Clair doesn't sort or suggest topics for now.
+  - **You group them as you like:** make a chat in the home space for a topic, a project or testing, name it yourself, and group chats in collections. The owner finds both easy in Anytype (2027-01-02). Clair doesn't group chats itself yet; see "After Phase 4: Clair groups the chats".
   - **Clair answers in every chat there,** each time in the chat the message came from. The main chat keeps working as it does today, so using only that one is fine.
   - **Shared by all chats:** saved memories, and one queue, because the local model answers one question at a time. **Separate per chat:** the checkpoint, the draft waiting for a yes and the memory that is open.
   - **The privacy rule doesn't change:** only the owner, and only in the home space. The Direct Channel stays a single chat.
@@ -103,7 +103,7 @@ The bot can read every space it has joined, so without these rules anyone who ca
 
 > Tracked in GitHub issues: #17, #18.
 
-- **Each chat gets its own history and summary** (proposed), once Clair uses earlier messages. Answering in several chats is in Phase 2 (#25). Clair suggesting which topic a conversation belongs to can come later; not decided.
+- **Recalling chat histories (decided 2027-01-02: here, not in the MVP):** Clair can look back through earlier messages in all the chats in the home space. Proposed: each chat gets its own history and summary. Answering in several chats is in Phase 2 (#25).
 - **Where memories live (decided 2026-12-31):** in the **home space**, an ordinary space that you own and the bot joins, with nobody else in it. It is the only place for memories, summaries, records and group settings. This replaces the Direct Channel (decided 2026-12-28), which belongs to one pair of accounts: a new bot would get a new, empty one, and everything would have to be moved.
   - **Replacing the bot:** remove the old bot from the home space, invite the new one as Editor, and run the service with its key. The memories stay where they are. Remove the old one first, because the code refuses a space with three members.
   - **You must own the space, not the bot,** or losing the bot's account could lose the space.
@@ -154,6 +154,16 @@ A personal agent can also save chosen memories in a shared space, on top of the 
 - **Tools as objects:** a type for agent tools (description, input schema, the program or MCP call it maps to), like the `anytype_program` / `anytype_tool` convention in Anytype's agents skill. You can see, edit and share them, and they sync to the phone.
 - **Prompts as objects:** a Prompt type holding reusable system prompts, task templates and per-space instructions, which the agent loads by name.
 - **Traces as objects:** optional; long-term history of what the agent did.
+
+## After Phase 4: Clair groups the chats
+
+The owner's idea (2027-01-02), for when the rest is finished. Clair keeps the chats in the home space tidy by itself. It needs several chats (Phase 2, #25), looking back through all of them (Phase 3) and writing (Phase 4).
+
+- **A chat that is in no group** goes into the existing collection that fits it best, judging by the groups already there.
+- **No groups yet:** Clair works out the themes the chats share, makes a collection for each and puts the chats in them. The chats themselves stay separate.
+- **It acts without asking, then says so:** a short note in the main chat, such as "I did some housekeeping and moved this chat to Work". This is an exception to Phase 4's confirmations, only for grouping chats in the home space.
+- **Proposed:** it only touches chats that are in no group, so it never undoes your own grouping; it leaves a chat alone when nothing fits clearly; "undo last" covers it; and it works only while no question is waiting, because the local model does one thing at a time.
+- **To check:** the API can create a collection and list what is in it (from the spec). Whether the bot can add a chat to one, or to one that already exists, is untested.
 
 ## Phase 5: Cloud backends and other users
 
