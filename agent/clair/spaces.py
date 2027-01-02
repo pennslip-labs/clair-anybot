@@ -8,10 +8,11 @@ import json
 import re
 from collections import Counter
 from dataclasses import dataclass, field, replace
-from itertools import zip_longest
+from itertools import groupby, zip_longest
 
 from .anytype import Refused
 from .knowledge import KnowledgeError
+from .links import Target, add_links, link, sources
 from .memory import LEAVE_OUT, MEANING, NOTE
 from .names import CONDITIONS, BadInput, Test, as_bool, as_date, as_list, as_number, is_empty, match, norm
 from .triggers import ENOUGH, STRONG, phrases, strength
@@ -87,12 +88,6 @@ def _line(text, most=80):
     return text if len(text) <= most else text[:most] + "…"
 
 
-def _link(text, space, object_id):
-    """Text that opens an object, also one in another space than the chat."""
-    text = re.sub(r"([\\\[\]])", r"\\\1", text)
-    return f"[{text}](anytype://object?objectId={object_id}&spaceId={space.id})"
-
-
 def _word(text):
     return norm(text).removesuffix("est")  # highest and high
 
@@ -122,6 +117,7 @@ class AnytypeSpaces:
         self._members_read = set()
         self._big = None  # (total, list for the user, names) of the last search, if it was too long for the model to write out
         self._wants_open = False
+        self._facts = {}  # object id -> (its values as the model saw them, when it was created), to tell objects with one name apart
         self._rows = {}  # a line of a list the code wrote -> the same line with a link
         self._opened, self._few = [], []  # (Space, object id): what the model opened, and the last result if it was a short one
         self.warnings = []
@@ -385,6 +381,8 @@ class AnytypeSpaces:
         values = [(self._names[row["id"]], s, t, dict(self._values(s, row.get("properties") or {}, t, n < LISTED)), row["id"]) for n, (s, row, t) in enumerate(found)]
         # In the list, leave out what is the same for all of them.
         same = {k for k in {k for v in values for k in v[3]} if len({v[3].get(k) for v in values[:LISTED]}) == 1}
+        for (_, _, _, v, _), (_, row, _) in zip(values, found):
+            self._remember(row, list(v.items()))
         several, rows, left = len({s.id for _, s, *_ in values}) > 1, [], LISTED_CHARS
         for n, (name, space, _, v, object_id) in enumerate([v for v in values[:LISTED] if v[0] != NO_NAME], 1):
             shown = [f"{k}: {_line(x, 40)}" for k, x in v.items() if k not in same and k != "Tag" and x != "no"][:3]
@@ -394,7 +392,7 @@ class AnytypeSpaces:
             if left < 0:
                 break
             rows.append(row)
-            self._rows[row] = f"{n}. {_link(title, space, object_id)}{rest}"
+            self._rows[row] = f"{n}. {link(title, self._target(space, object_id))}{rest}"
         if total > len(rows):
             rows.append(f"…and {total - len(rows)} more" + (", some without a name." if any(v[0] == NO_NAME for v in values) else "."))
         self._big = (total, "\n".join(rows), [v[0] for v in values]) if len(rows) > 1 else None  # Anytype's notes often have no name
@@ -456,46 +454,24 @@ class AnytypeSpaces:
 
     def cite(self, reply):
         """See KnowledgeBase. The code adds the links, so that they always lead to an object that exists."""
-        def plain(text):
-            return " ".join(text.replace("’", "'").split())
-
-        leads = {}  # name -> the objects called that
-        for space, object_id in self._objects:
-            name = plain(self._names[object_id])
-            if len(name) > 2 and name not in (NO_NAME, "(unknown object)"):
-                leads.setdefault(name.casefold(), []).append((name, space, object_id))
-        # A name that two objects share could lead to the wrong one. Longest first, so that no name cuts off a longer one.
-        leads = {k: v[0] for k, v in sorted(leads.items(), key=lambda x: -len(x[0])) if len(v) == 1}
-        patterns = []
-        for name, _, _ in leads.values():
-            pattern = re.escape(name).replace("'", "['’]")
-            # One word counts only as it is written: an object called Work isn't meant by every "work".
-            patterns.append(f"(?i:{pattern})" if " " in name else pattern)
-        found = re.compile(r"`[^`]*`|!?\[[^\]]*\]\([^)]*\)|\w+://\S+|(?<!\w)(?P<name>" + ("|".join(patterns) or "(?!)") + r")(?!\w)")
-        linked = set()
-
-        def link(m):
-            if not m["name"]:
-                return m[0]  # code, a link or an address: left as it is
-            _, space, object_id = leads[plain(m["name"]).casefold()]
-            if object_id in linked:
-                return m[0]
-            linked.add(object_id)
-            return _link(m["name"], space, object_id)
-
-        lines = []
-        for ln in reply.splitlines():
-            if ln in self._rows:
-                linked.add(ln)
-                lines.append(self._rows[ln])
+        known = [self._target(s, i) for s, i in self._objects if self._names[i] not in (NO_NAME, "(unknown object)")]
+        parts, linked = [], set()
+        for listed, lines in groupby(reply.splitlines(), lambda ln: ln in self._rows):  # the code knows which object each row is
+            if listed:
+                parts += [self._rows[ln] for ln in lines]
+                linked.add("rows")
             else:
-                lines.append(found.sub(link, ln))
-        sources = list(dict.fromkeys((s.id, i) for s, i in self._opened or self._few))
-        if not linked and sources:
-            spaces = {s.id: s for s in self.spaces}
-            shown = [_link(_line(self._names[i], 100), spaces[s], i) for s, i in sources[:CITED]]
-            lines += ["", "Looked at: " + ", ".join(shown) + (f" and {len(sources) - CITED} more" if len(sources) > CITED else "")]
-        return "\n".join(lines)
+                text, ids = add_links("\n".join(lines), known)
+                parts.append(text)
+                linked |= ids
+        looked = [self._target(s, i) for s, i in dict.fromkeys((s.id, i) for s, i in self._opened or self._few)]
+        if looked and not linked:
+            parts += ["", "Looked at: " + sources(looked[:CITED]) + (f" and {len(looked) - CITED} more" if len(looked) > CITED else "")]
+        return "\n".join(parts)
+
+    def _target(self, space, object_id):
+        values, created = self._facts.get(object_id, ([], ""))
+        return Target(object_id, getattr(space, "id", space), self._names[object_id], values, created)
 
     def gaps(self, question):
         """See KnowledgeBase. A name counts only as it is written, so that "work" doesn't hide every space but Work."""
@@ -554,7 +530,7 @@ class AnytypeSpaces:
         rows, seen = [], set()
         for t in [None] if whole_space else types:
             fields = ({p.key for k in (types if t is None else [t]) for p in k.properties} | {p.key for p, _ in tests if p.key != "name"}
-                      | {p.key for p in self._ticks(space, t)})
+                      | {p.key for p in self._ticks(space, t)} | {"created_date"})
             request = {"space_id": space.id, "fields": sorted(fields), **({"type": t.key} if t else {}), **({"query": words} if words else {})}
             got, complete = self._rows_of(t, request)
             for prop, test in tests if t else []:
@@ -676,6 +652,9 @@ class AnytypeSpaces:
                 return True
         return [self._name(space, v) for v in as_list(value)] if prop.format == "objects" else value
 
+    def _remember(self, row, values):
+        self._facts[row["id"]] = values, (row.get("properties") or {}).get("created_date") or ""
+
     def _number(self, space, row):
         if row["id"] not in self._numbers:
             self._objects.append((space, row["id"]))
@@ -685,6 +664,7 @@ class AnytypeSpaces:
     def _row(self, space, row, kind):
         number = self._number(space, row)
         values = self._values(space, row.get("properties") or {}, kind)
+        self._remember(row, values)
         return (f'{number}. {_line(self._names[row["id"]], 120)} ({kind.name if kind else row.get("type")}, in {space.name})'
                 + (" — " + "; ".join(f"{k}: {_line(v)}" for k, v in values) if values else ""))
 

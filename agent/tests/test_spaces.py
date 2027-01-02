@@ -201,12 +201,14 @@ class SpacesTest(unittest.TestCase):
                 got = self.kb.cite(reply)
                 self.assertEqual(got.split("\n\nLooked at")[0], want or reply)
 
-    def test_a_name_two_objects_share_is_not_linked(self):
-        self.data["objects"].append({**self.data["objects"][7], "id": "o9", "name": "Fix bike"})
+    def test_objects_that_share_a_name_are_found_by_what_the_reply_says(self):
+        task = self.data["objects"][0]
+        self.data["objects"].append({**task, "id": "o9", "properties": {**task["properties"], "Due date": "2027-03-02"}})
         self.kb = AnytypeSpaces(Direct(FakeAnytype(self.data)))
-        self.kb.call("search", {"words": "bike"})
-        self.assertEqual(self.kb.cite("Fix bike").split("\n")[0], "Fix bike")
-        self.assertIn("objectId=o9&spaceId=bbb222", self.kb.cite("Fix bike"))  # both are named below it
+        for words in ("passport", ""):  # a short result, and one whose list the code writes
+            self.kb.call("search", {"type": "Task", "words": words})
+            got = self.kb.cite("- Renew passport (March 2)\n- Renew passport (January 15, 2027)").splitlines()
+            self.assertEqual(["o9" in got[0], "o1&" in got[1]], [True, True], got)
 
     def test_a_reply_that_names_nothing_says_what_was_looked_at(self):
         self.assertEqual(self.kb.cite("Hello"), "Hello")

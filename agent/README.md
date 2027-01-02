@@ -138,7 +138,7 @@ python3 -m clair serve            # Ctrl+C stops it
 - **You can see that it is working.** After a second it puts 👀 on your message, and takes it off once the answer is posted. It also sends Anytype's status line ("Looking things up…" with moving dots), which the desktop and iOS code shows. The Android app can't show it (0.50.7 has no code for it), which is why there is a reaction too.
 - **It only writes in that chat and the home space:** replies, the status line, the 👀 and memories you confirmed. Your other spaces stay read-only.
 - **Each message is answered once, oldest first,** also those sent while it was off. The first time, it starts after the bot's last message in the chat.
-- **Replies link to the objects they name,** and a tap opens them. The code adds the links, not the model, and only for objects it found in this answer. A name that two of them share isn't linked. If a reply names none, it ends with "Looked at:" and up to three objects. `ask` shows plain text.
+- **Replies link to the objects they name,** and a tap opens them. The code adds the links, not the model, and only for objects it found in this answer. If several objects share a name, the amount or date next to it decides which one it is. If that doesn't tell, the name is followed by a link to each, labelled with what differs or when it was created. If a reply names none, it ends with "Looked at:" and up to three objects. `ask` shows plain text.
 - **After the computer was off, asleep or offline, it waits for Anytype to sync first.** It notices this when a message arrives more than a minute after you sent it. The API doesn't say when syncing is done, so it waits until nothing has changed for 15 seconds, and at most 3 minutes.
 - **Stopping it is safe.** With Ctrl+C or `systemctl --user stop clair`, a message it was working on is answered at the next start.
 - **Each question stands alone.** It doesn't remember earlier messages yet (Phase 3).
@@ -180,6 +180,7 @@ Offline: a scripted fake model, and fake Ollama and Anytype servers. No key need
 | `clair/triggers.py` | How closely a question fits a memory's trigger |
 | `clair/memory.py` | Memories: the draft, the yes, and the home space they are written to |
 | `clair/progress.py` | Shows what a command is doing |
+| `clair/links.py` | The links in a reply, and which object a name means |
 | `clair/background.py` | Installs the background service |
 | `clair/settings.py` | What `setup` saves |
 | `clair/rest.py` | Requests to the REST API, for the chat and the home space |
