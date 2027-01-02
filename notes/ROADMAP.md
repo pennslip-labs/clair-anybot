@@ -1,6 +1,6 @@
 # clair-anybot roadmap: the Anytype agent
 
-Updated 2026-12-31. This replaces the phase lists in `2026-12-16-ollama-harness-plan.md` and the next steps in `2026-12-17-anytype-058-impact.md`. Those notes still hold useful background (model choices, context levers, risks).
+Updated 2027-01-02. This replaces the phase lists in `2026-12-16-ollama-harness-plan.md` and the next steps in `2026-12-17-anytype-058-impact.md`. Those notes still hold useful background (model choices, context levers, risks).
 
 > Open work is tracked in [GitHub issues](https://github.com/pennslip-labs/clair-anybot/issues), with a milestone per phase, since 2026-12-22. This file holds the direction and the reasons.
 
@@ -15,6 +15,8 @@ Updated 2026-12-31. This replaces the phase lists in `2026-12-16-ollama-harness-
 3. **Chat service** (#14), built 2026-12-30. **The first message from the phone was answered that night** ("hi" at 23:15, reply at 23:16, in the Direct Channel). On 2026-12-31 it answered two questions that needed lookups: one correctly (138 s, three of 140 tasks, in the home space), and one that left out a whole space without saying so (91 s). An earlier message never reached the bot, because the sync network said the Direct Channel was missing ("space is offloaded"). It worked after the owner connected to the bot again and wrote there; why isn't known. `serve --chat-space` answers in a private two-member space instead, in use since 2026-12-31. **Fixed 2027-01-02, not yet tried on the real bot:** the code, not the model, must tell the user when a space couldn't be searched ("high priority" fits no option in pennslip-labs, where Priority is called Impact, I1 to I3); and "open" must go by the done checkbox before the status, because many tasks there are ticked done with the status To Do. Built 2027-01-01: links to the objects in replies, waiting for sync after the computer was away, and `service install` to run it in the background. Left: install it and do the test in the Phase 2 goal. It is the same loop behind the chat in your Direct Channel with the bot, with the checkpoint and queue. It answers only the owner. First check that the bot's API key can read and post there and that message authors can be identified (see "Access and privacy"). *Done when* the Phase 2 goal below is met.
 
 4. **Memories created from the chat** (start of Phase 3, #17; the owner's idea), built 2026-12-31 with a `setup` command that picks the home space. First used from the phone the same day. See [the handoff note](2026-12-31-next-memories-from-chat.md).
+
+5. **Several chats in the home space** (#25; the owner's idea), moved from Phase 3 into the MVP on 2027-01-02. Not built; it comes after the fixes to step 3, because it changes the same code. See "Several chats" in Phase 2. *Done when* questions sent in two chats each get one answer, in their own chat, also after a restart, and a `yes` only affects the draft in its own chat.
 
 Then the rest of Phase 3 (memory and retrieval) and Phase 4 (writes). Step 0 (cleanup) can be done alongside; it doesn't block the agent.
 
@@ -79,9 +81,15 @@ The bot can read every space it has joined, so without these rules anyone who ca
 
 ## Phase 2: Agent core, read-only (MVP)
 
-> Tracked in GitHub issues: #14, #15, #16.
+> Tracked in GitHub issues: #14, #15, #16, #25.
 
-- `systemd --user` service watching your private chat with the bot, and no other. It keeps a SQLite checkpoint (`state_id`), answers queued messages oldest first, sets the status line while working and links objects in replies.
+- `systemd --user` service watching your private chat with the bot, and no other (once #25 is built: every chat in the home space). It keeps a SQLite checkpoint (`state_id`), answers queued messages oldest first, sets the status line while working and links objects in replies.
+- **Several chats (moved here from Phase 3 on 2027-01-02, #25).** With everything in one chat, real questions and test prompts get mixed up, and it is hard to scroll back to an earlier conversation.
+  - **You group them as you like:** make a chat in the home space for a topic, a project or testing, and name it yourself. Clair doesn't sort or suggest topics for now.
+  - **Clair answers in every chat there,** each time in the chat the message came from. The main chat keeps working as it does today, so using only that one is fine.
+  - **Shared by all chats:** saved memories, and one queue, because the local model answers one question at a time. **Separate per chat:** the checkpoint, the draft waiting for a yes and the memory that is open.
+  - **The privacy rule doesn't change:** only the owner, and only in the home space. The Direct Channel stays a single chat.
+  - **Not part of this:** using earlier messages. Each question still stands alone, also within one chat, until Phase 3 (#17).
 - **Chat** goes through REST v2 (`messages/stream` with `Last-Event-ID`, `status`). The **model** sees two tools of the agent's own, `search` and `open` (changed 2026-12-29). The code reads the spaces, types, properties and options first, gives them to the model, and makes the exact calls itself through the full tier's read operations. Before that the model used the small tier directly and lost many slow steps to wrong names and formats. On the laptop, seven questions about the test space went from 1,397 s, 50 lookups (12 failed) to 461 s, 9 lookups (none failed), one run each.
 - **Three swappable interfaces:** chat, knowledge base and model. The default model is `qwen3.5:4b` with thinking on.
 - **The user always gets a reply,** whichever model is used: ask once more after an empty answer, then the code writes the reply itself. Raw thinking is never shown.
@@ -89,13 +97,13 @@ The bot can read every space it has joined, so without these rules anyone who ca
 - **Rules from Anytype's agents skill** go into the system prompt (`2026-12-18-agents-skill-review.md`). Check the name of a search result before relying on it, because text search is fuzzy.
 - **Write checks are designed here, switched on in Phase 4.** The checks sit in the agent's code, between the model and the MCP server, so they apply to every model. Choosing a better model won't replace them: every top local model wrote a bad value or made a harmful write at least once. The rules per property type are in #16. In Phase 2 the code refuses every write tool.
 - **Who is asking:** the chat service checks each message's author before the model sees it. Only the owner's messages go to the model; see "Access and privacy".
-- **MVP done when:** messages sent from the phone while the laptop is off get correct, cited answers within minutes of it starting, and nobody else gets a reply.
+- **MVP done when:** messages sent from the phone while the laptop is off get correct, cited answers within minutes of it starting, each in the chat it was sent in, and nobody else gets a reply.
 
 ## Phase 3: Memory and retrieval
 
-> Tracked in GitHub issues: #17, #18, #25 (several chats in the home space).
+> Tracked in GitHub issues: #17, #18.
 
-- **Several chats in the home space (the owner's wish, 2027-01-01, #25):** Clair answers the owner in every chat there, so that conversations can be organized and grouped by overall topic. Still only the owner, and only in the home space.
+- **Each chat gets its own history and summary** (proposed), once Clair uses earlier messages. Answering in several chats is in Phase 2 (#25). Clair suggesting which topic a conversation belongs to can come later; not decided.
 - **Where memories live (decided 2026-12-31):** in the **home space**, an ordinary space that you own and the bot joins, with nobody else in it. It is the only place for memories, summaries, records and group settings. This replaces the Direct Channel (decided 2026-12-28), which belongs to one pair of accounts: a new bot would get a new, empty one, and everything would have to be moved.
   - **Replacing the bot:** remove the old bot from the home space, invite the new one as Editor, and run the service with its key. The memories stay where they are. Remove the old one first, because the code refuses a space with three members.
   - **You must own the space, not the bot,** or losing the bot's account could lose the space.
