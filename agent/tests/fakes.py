@@ -56,8 +56,8 @@ class FakeKB:
     def gaps(self, question):
         return []
 
-    def cut(self):
-        return ""
+    def complete(self, question, reply, last):
+        return reply
 
     def tools(self):
         return TOOLS

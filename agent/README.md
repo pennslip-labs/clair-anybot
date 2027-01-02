@@ -194,7 +194,11 @@ When something doesn't exist, the error lists what does. Words that match nothin
 
 **What wasn't searched is added to the reply by the code,** not left to the model: `(Not searched: pennslip-labs. "Impact" has no option "High"…)`. It goes away if the model searches that space again in a way that works. If your question names a space, as it is written in Anytype, only that space is reported.
 
-**A cut list is added the same way:** a result lists at most 25 matches, and the reply then says how many there were.
+**Long lists are written by the code.** With up to 8 matches the model gets every value and writes the answer. With more it gets the total, a few names and totals per property (counts, sums, earliest and latest), and the code puts the list (up to 50 objects) under its one or two sentences. Reading and writing 25 tasks took `qwen3.5:4b` five minutes, and it dropped some. Questions that start with "how many" or "how much" get no list.
+
+**Open means open, also if the model forgets.** If the question asks for open or unfinished things and the search has no condition on Status or Done, the code leaves out the done ones. A Done box that was never ticked is shown as "no", because Anytype stores nothing for it and the model read that as unknown.
+
+**Words are looked for in every type** if the type the model chose has no match: meeting notes can be Pages.
 
 **Done means ticked or Status Done.** Tasks are often ticked with their Status left at To Do, so the code counts a task as done if either says so, in every condition on Status or Done. The result says how many disagreed. Status options called Done, Complete, Completed or Finished count, or one a memory says means done.
 

@@ -223,11 +223,61 @@ class SpacesTest(unittest.TestCase):
         task = self.data["objects"][0]
         self.data["objects"] += [{**task, "id": f"x{i}", "name": f"Extra {i}"} for i in range(250)]
         text, _ = self.kb.call("search", {"type": "Task"})
-        self.assertIn("255 matches in all, but only 25 are listed here", text)
-        self.assertIn("255 matches, but only 25", self.kb.cut())
-        self.kb.call("search", {"type": "Book"})
-        self.assertEqual(self.kb.cut(), "")
+        self.assertIn("255 matches, such as: ", text)
         self.assertIn("Send invoice", text)  # the other space isn't crowded out
+        self.assertIn("…and 205 more.", self.kb.complete("Which tasks?", "Here they are:", "search"))
+
+    def bills(self):
+        self.data["types"]["aaa111"]["Bill"] = {"Amount": {"format": "number"}, "Due": {"format": "date"}, "Kind": {"format": "select", "options": ["Bill", "Fund"]},
+                                                "Autopay": {"format": "checkbox"}}
+        self.data["objects"] += [{"id": f"b{i}", "space": "aaa111", "type": "Bill", "name": f"Bill (no. {i})", "markdown": "",
+                                  "properties": {"Amount": i * 10, "Due": f"2027-01-{i:02}", "Kind": "Fund" if i == 12 else "Bill", "Autopay": True}} for i in range(1, 13)]
+        self.kb = AnytypeSpaces(Direct(FakeAnytype(self.data)))
+        return self.kb.call("search", {"type": "Bill"})[0]
+
+    def test_a_long_result_gives_the_model_totals_and_the_user_the_list(self):
+        text = self.bills()
+        self.assertIn("12 matches, such as: 1. Bill (no. 1); 2. Bill (no. 2); 3. Bill (no. 3)\n", text)
+        self.assertIn("Amount: total 780, lowest 10 (Bill (no. 1)), highest 120 (Bill (no. 12))", text)
+        self.assertIn("Due: earliest 2027-01-01 (Bill (no. 1)), latest 2027-01-12", text)
+        self.assertIn("Kind: Bill 11, Fund 1", text)
+        self.assertIn("12. Bill (no. 12)", self.kb.call("search", {"type": "Bill", "words": "bill"})[0])
+        self.assertIn("Autopay: yes 12, no 0", text)
+        reply = self.kb.complete("Which bills?", "You have 12 bills:\n\n1. Bill (no. 1)\n2. **Bill (no. 2)**", "search")
+        self.assertTrue(reply.startswith("You have 12 bills:\n\n1. Bill (no. 1) — Amount: 10; Due: 2027-01-01; Kind: Bill\n2. "), reply)
+        self.assertNotIn("Autopay", reply)  # the same for all
+        self.assertFalse(self.kb.call("open", {"number": 3})[1])
+
+    def test_the_list_is_added_only_where_it_fits(self):
+        self.bills()
+        self.assertEqual(self.kb.complete("How many bills?", "12 bills.", "search"), "12 bills.")
+        self.assertEqual(self.kb.complete("What does the rent say?", "It says x.", "open"), "It says x.")
+        written = "\n".join(f"- Bill (no. {i})" for i in range(1, 11))
+        self.assertEqual(self.kb.complete("Which bills?", written, "search"), written + "\n\n(12 were found.)")
+        both = self.kb.complete("Which bills?", "These:\n1. Bill (no. 1)\nThat was the top one.", "search")
+        self.assertTrue(both.startswith("These:\n\n1. Bill (no. 1) — "))
+        self.assertNotIn("top one", both)
+        self.assertNotIn("puts the full list", self.kb.call("search", {"type": "Bill", "words": "zebra"})[0])
+        self.assertEqual(self.kb.complete("Which?", "I found no zebra among the 12.", "search"), "I found no zebra among the 12.")
+        self.kb.call("search", {"type": "Book"})
+        self.assertEqual(self.kb.complete("Which?", "Two.", "search"), "Two.")
+
+    def test_words_in_another_type_than_the_model_guessed(self):
+        text, error = self.kb.call("search", {"type": "Book", "words": "beans"})
+        self.assertFalse(error)
+        self.assertIn("No Book matches that", text)
+        self.assertIn("Garden plan (Page", text)
+
+    def test_open_tasks_leave_out_the_done_ones_even_if_the_model_forgets(self):
+        high = {"type": "Task", "space": "My Home", "where": [where("Priority", "is", "High")]}
+        for question, done in (("Which of my open tasks are high priority?", False), ("what is still left to do?", False), ("high priority, not done yet", False),
+                               ("Which tasks are high priority?", True), ("Open my shed task", True), ("open and finished tasks", True)):
+            with self.subTest(question):
+                self.kb.recall(question)
+                text = self.kb.call("search", high)[0]
+                self.assertEqual(("Paint shed" in text, "done ones are already left out" in text), (done, not done))
+        self.kb.recall("open tasks")  # a condition of its own counts
+        self.assertIn("Paint shed", self.kb.call("search", {"type": "Task", "where": [where("Status", "is", "Done")]})[0])
 
     def test_only_the_named_spaces_are_read(self):
         fake = FakeAnytype(self.data)

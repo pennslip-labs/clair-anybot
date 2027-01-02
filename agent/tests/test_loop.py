@@ -43,7 +43,6 @@ class AnswerTest(unittest.TestCase):
 
     def test_what_was_not_searched_is_added_by_the_code(self):
         kb = FakeKB()
-        kb.cut = lambda: "The search found 29 matches, but only 25 were listed for me."
         kb.gaps = lambda question: ['Work. "Impact" has no option "High"']
         for model in (FakeModel(says("Three tasks.")), FakeModel(says(""))):
             turn = answer(model, kb, "q")
