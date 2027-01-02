@@ -1,8 +1,9 @@
 """The chat service: answers the owner's messages, oldest first, each one once.
 
 The stream only says that something arrived. What is still to be answered always comes from
-the chat itself and the checkpoint, so a dropped connection or a restart loses nothing.
+the chats themselves and the checkpoint, so a dropped connection or a restart loses nothing.
 """
+import heapq
 import os
 import sqlite3
 import threading
@@ -41,7 +42,8 @@ class Checkpoint:
             raise ChatError(f"{path} can't be used ({e}). Is the chat service already running?", fatal=True)
 
     def state(self, space):
-        """The newest state handled, or None the first time."""
+        """The newest state handled in a chat, or None the first time. The column is called space because that is what
+        it held until there were several chats. Those rows are still used, see Service._read."""
         row = self._db.execute("SELECT state FROM seen WHERE space = ?", (space,)).fetchone()
         return row and row[0]
 
@@ -72,7 +74,7 @@ class Service:
     def __init__(self, chat, checkpoint, respond, idle=lambda: None, log=lambda text: None, command=lambda message, round: None):
         """respond(question) -> the text to post. idle() runs at the start and after answering: time to prepare.
         command(message, round) -> the text to post if the code handles this message itself, else None.
-        round goes up each time the chat is read, so messages with the same one were all sent before any of their replies."""
+        round goes up each time the chats are read, so messages with the same one were all sent before any of their replies."""
         self._chat, self._checkpoint, self._respond, self._idle, self._log = chat, checkpoint, respond, idle, log
         self._command, self._round = command, 0
         self._unsent = {}  # message id -> answer that couldn't be posted yet
@@ -91,29 +93,69 @@ class Service:
                 ready = True
 
     def catch_up(self):
-        """Answer everything that is waiting. Returns how many were answered."""
-        count = 0
+        """Answer everything that is waiting, in all chats. Returns how many were answered."""
+        count, failed = 0, {}  # chat -> its error: one chat that can't be used must not hold up the others
         while True:
-            seen = self._checkpoint.state(self._chat.space_id)
-            messages = self._chat.messages(seen or "")
+            newest, queues = {}, []
+            for chat in self._chat.chats():
+                if chat in failed:
+                    continue
+                try:
+                    newest[chat], new = self._read(chat)
+                except ChatError as e:
+                    self._only_this_chat(e)
+                    failed[chat] = e
+                    continue
+                queues.append(new)
             self._round += 1
-            answered = {m.reply_to for m in messages if self._chat.from_bot(m)}
-            if seen is None:  # the first time: whatever came after the bot's last message
-                last = max((m.order for m in messages if self._chat.from_bot(m)), default="")
-                new = [m for m in messages if m.order > last]
-            else:
-                new = [m for m in messages if m.state > seen]
-            waiting = [m for m in new if self._chat.from_owner(m) and m.id not in answered and not self._checkpoint.is_done(m.id)]
+            # One queue, oldest first. Each chat keeps its own order.
+            waiting = [m for m in heapq.merge(*queues, key=lambda m: m.sent) if self._waits(m)]
             if any(m.late > self._settled for m in waiting):
                 self._settle(waiting[0], max(m.late for m in waiting))
                 continue  # older messages may have come in, and they go first
             for m in waiting:
-                self._answer(m)
-                count += 1
+                if m.chat in failed:
+                    continue
+                try:
+                    self._answer(m)
+                    count += 1
+                except ChatError as e:
+                    self._only_this_chat(e)
+                    failed[m.chat] = e
             # Up to what was read above: a message that came in meanwhile is newer and gets its turn.
-            self._checkpoint.save(self._chat.space_id, max([m.state for m in messages] + [seen or ""]))
-            if not new:
-                return count
+            for chat, state in newest.items():
+                if chat not in failed:
+                    self._checkpoint.save(chat, state)
+            if not any(queues):
+                break
+        if failed:
+            raise next(iter(failed.values()))  # tried again after a pause
+        return count
+
+    @staticmethod
+    def _only_this_chat(error):
+        """Raise the error again if it is about more than one chat: no connection, or not allowed to go on."""
+        if error.fatal or error.code is None:
+            raise error
+
+    def _waits(self, message):
+        return self._chat.from_owner(message) and not self._checkpoint.is_done(message.id)
+
+    def _read(self, chat):
+        """(the newest state in this chat, its messages since the checkpoint that have no reply yet)."""
+        seen = self._checkpoint.state(chat)
+        if seen is None:  # until 2027-01 there was one checkpoint per space. What came before it isn't answered, in any chat
+            seen = self._checkpoint.state(self._chat.space_id)
+        messages = self._chat.messages(chat, seen or "")
+        if seen is None:  # the first time: only whatever came after the bot's last message
+            last = max((m.order for m in messages if self._chat.from_bot(m)), default="")
+            for m in messages:
+                if m.order <= last:
+                    self._checkpoint.done(m.id)
+            # Noted now: if the connection is cut between two answers, the first one must not hide the second question.
+            self._checkpoint.save(chat, "")
+        answered = {m.reply_to for m in messages if self._chat.from_bot(m)}
+        return max([m.state for m in messages] + [seen or ""]), [m for m in messages if m.state > (seen or "") and m.id not in answered]
 
     def _settle(self, first, late):
         """A message that arrived long after it was sent means that the computer was off or offline. What else changed
@@ -121,7 +163,7 @@ class Service:
         self._log("a message arrived late, so waiting until Anytype has synced")
         began = time.monotonic()
         try:
-            with _Status(self._chat, "Catching up after being away…", lambda: self._mark(first)):
+            with _Status(self._chat, first.chat, "Catching up after being away…", lambda: self._mark(first)):
                 synced = self._chat.settle()
         except KeyboardInterrupt:
             if first.id in self._marked:
@@ -149,7 +191,7 @@ class Service:
             text = NO_TEXT
         else:
             self._log("got a message, working on it")
-            with _Status(self._chat, "Looking things up…", lambda: self._mark(message)):
+            with _Status(self._chat, message.chat, "Looking things up…", lambda: self._mark(message)):
                 try:
                     text = self._command(message, self._round)
                     if text is None:
@@ -178,17 +220,17 @@ class Service:
 class _Status:
     """Keeps the status line up while the model works, and calls mark() once if that takes a while."""
 
-    def __init__(self, chat, text, mark):
-        self._chat, self._text, self._mark, self._stop = chat, text, mark, threading.Event()
+    def __init__(self, chat, where, text, mark):
+        self._chat, self._where, self._text, self._mark, self._stop = chat, where, text, mark, threading.Event()
         self._thread = threading.Thread(target=self._run, daemon=True)
 
     def _run(self):
-        self._chat.status(self._text)
+        self._chat.status(self._where, self._text)
         if self._stop.wait(MARK_AFTER):
             return
         self._mark()
         while not self._stop.is_set():
-            self._chat.status(self._text)
+            self._chat.status(self._where, self._text)
             self._stop.wait(STATUS_EVERY)
 
     def __enter__(self):

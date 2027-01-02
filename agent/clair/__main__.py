@@ -244,11 +244,11 @@ def run(argv):
     ask.add_argument("--verbose", action="store_true", help="also show the lookups and timings")
     ask.add_argument("--record", metavar="FILE", help="add the prompt, lookups and reply to FILE, one JSON line per question. "
                                                       "It holds content from your spaces")
-    chat = sub.add_parser("serve", help="answer the owner's messages in their Direct Channel with the bot")
+    chat = sub.add_parser("serve", help="answer the owner's messages, in every chat of the home space")
     chat.add_argument("--time-limit", type=float, default=TIME_LIMIT, help=f"seconds per question (default {TIME_LIMIT})")
     chat.add_argument("--record", metavar="FILE", help="as for ask")
     chat.add_argument("--chat-space", metavar="NAME", default=os.environ.get("CLAIR_CHAT_SPACE", "").strip() or None,
-                     help='answer in this space\'s chat. Only you and the bot may be in it. "" is the Direct Channel '
+                     help='answer in this space\'s chats. Only you and the bot may be in it. "" is the Direct Channel '
                           "(default: CLAIR_CHAT_SPACE, else the home space, else the Direct Channel)")
     chat.add_argument("--state", metavar="FILE", help=f"where to remember what was answered (default {default_path()})")
     unit = sub.add_parser("service", help="run the chat service in the background, from login on (needs systemd)")

@@ -355,28 +355,44 @@ def read_edits(text):
     return edits
 
 
-OPEN = "open memory"  # its place in the store, next to the spaces
+OPEN = "open memory"  # its place in the store, with the chat's id after it, next to the checkpoints of the chats
 
 
 class Desk:
     """Handles the owner's messages about memories. Everything else is left to the model."""
 
     def __init__(self, keyword, log=lambda text: None, store=None):
-        """store: a Checkpoint, so that a restart doesn't forget which memory is open. A draft is forgotten."""
+        """store: a Checkpoint, so that a restart doesn't forget which memory is open. A draft is forgotten.
+        Each chat has its own draft and its own open memory, so a yes can't save a draft made in another chat."""
         self.keyword, self._log, self._store = keyword, log, store
-        self._pending = None  # (Memory, id of the message that asked for it, round it was shown in)
-        # id of the saved memory shown or saved last, which an edit is about if nothing is pending
-        self._open = store.state(OPEN) or "" if store else ""
+        self._chat = ""  # the chat of the message being handled
+        # chat -> (Memory, id of the message that asked for it, round it was shown in, or None if it must be shown again)
+        self._drafts = {}
+        self._opened = {}  # chat -> id of the saved memory shown or saved last, which an edit is about if nothing is pending
         self._home = self._with_kb = self._model = None
 
     def connect(self, home, with_kb, model):
         """home: a HomeSpace, or None if there is none. with_kb(use) calls use() with the owner's spaces, freshly read."""
         self._home, self._with_kb, self._model = home, with_kb, model
 
+    @property
+    def _pending(self):
+        return self._drafts.get(self._chat)
+
+    @_pending.setter
+    def _pending(self, draft):
+        self._drafts[self._chat] = draft
+
+    @property
+    def _open(self):
+        if self._chat not in self._opened:
+            self._opened[self._chat] = self._store.state(f"{OPEN} {self._chat}") or "" if self._store else ""
+        return self._opened[self._chat]
+
     def _set_open(self, id):
-        self._open = id
+        self._opened[self._chat] = id
         if self._store:
-            self._store.save(OPEN, id)
+            self._store.save(f"{OPEN} {self._chat}", id)
 
     def _asked(self, text):
         """What follows the keyword, or None if the message doesn't start with it."""
@@ -390,6 +406,7 @@ class Desk:
 
     def handle(self, message, round):
         """The reply, or None if the message isn't about memories. round: a number that goes up each time the chat is read."""
+        self._chat = message.chat
         text = self._asked(message.text)
         plain = " ".join(re.sub(r"[^\w\s]", " ", message.text).lower().split())
         if self._home is None:
@@ -413,11 +430,11 @@ class Desk:
         return None
 
     def reminder(self):
-        """To add to an answer by the model, so that a draft isn't forgotten."""
+        """To add to an answer by the model to the message handled last, so that a draft isn't forgotten."""
         return f"Not saved yet, reply yes or no: **{self._pending[0].describe()}**" if self._pending else ""
 
     def _nothing_waiting(self):
-        return f"Nothing is waiting for a yes or no. Send {self.keyword} on its own to see what I have saved."
+        return f"Nothing is waiting for a yes or no in this chat. Send {self.keyword} on its own to see what I have saved."
 
     def _draft(self, text, message_id, round):
         dropped, self._pending = self._pending, None  # a yes must never save an older draft than the last one asked for
@@ -524,15 +541,22 @@ class Desk:
         if not self._pending:
             return self._nothing_waiting()
         memory, message_id, shown = self._pending
+        if shown is None:
+            self._pending = (memory, message_id, round)
+            return "I saved something about this from another chat after I showed you this, so I haven't saved it yet.\n\n" + self._show()
         if round <= shown:  # it was sent before the draft could be read
             self._pending = (memory, message_id, round)
             return "Your yes came before I had shown you this, so I haven't saved it yet.\n\n" + self._show()
         try:
-            self._set_open(self._home.save(memory, message_id))
+            saved = self._home.save(memory, message_id)
         except ChatError as e:
             self._log(f"Error: {e}")
             return "I couldn't confirm that it was saved. Reply yes to try again; it won't be saved twice."
+        self._set_open(saved)
         self._pending = None
+        for chat, other in self._drafts.items():  # a yes there would undo this, or save it a second time
+            if other and saved and (other[0].id == saved or other[0].same_subject(memory)):
+                self._drafts[chat] = (replace(other[0], id=saved), other[1], None)
         return f'Saved in "{self._home.name}":\n\n{self._parts(memory)}\n\nTo change one part, send only that line.'
 
     def _list(self):

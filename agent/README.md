@@ -42,7 +42,7 @@ The space where the agent keeps what is its own: its Memory type and your memori
 
 `setup` creates the Memory type there and saves the choice in `~/.config/clair/config.json`, with your identity (so `CLAIR_OWNER` isn't needed) and the keyword. It never saves the API key (only [`service install`](#keep-it-running) does). Run it again to choose another space; memories aren't moved. `--home NAME` skips the list, and `--keyword WORD` changes the word that starts a memory.
 
-`serve` then answers in the home space's chat. `serve --chat-space ""` uses the Direct Channel instead.
+`serve` then answers in every chat of the home space (see [Several chats](#several-chats)). `serve --chat-space ""` uses the Direct Channel instead.
 
 ## Memories
 In the chat, start a message with the keyword:
@@ -74,6 +74,7 @@ In the chat, start a message with the keyword:
 - **A misspelled keyword** such as `renember:` still counts, if a colon follows it.
 - **To delete one,** delete the object in Anytype. You can edit it there too. It is read again for every question.
 - **A draft is lost if the service restarts** before your yes. Then send it again.
+- **Saved memories are shared by all chats; drafts aren't.** A `yes`, `no` or change counts only for the draft or open memory of the chat you send it in. If another chat saved something about the same subject meanwhile, Clair shows you the draft again before saving it.
 
 ### Triggers
 A trigger says when a memory matters: words, phrases or a short description, separated by commas or "or". Clair suggests one for a note and shows it before you confirm. To choose it yourself, end the message with it:
@@ -132,16 +133,26 @@ python3 -m clair serve            # Ctrl+C stops it
 
 **To chat in an ordinary space instead,** make a new space, add only the bot as a member in the app, as Editor (it joins without an invite link; checked 2026-12-31), then run `serve --chat-space NAME` or set `CLAIR_CHAT_SPACE` (in use since 2026-12-31). The service stops if anyone else is in that space or joins it. This is where memories and records will be kept, so a new bot can take over ([roadmap, Phase 3](../notes/ROADMAP.md#phase-3-memory-and-retrieval)).
 
+### Several chats
+In the home space (or the one in `--chat-space`) you can make as many chats as you like, for example one per topic and one for testing, and group them in collections. Clair answers in each of them, in the chat you wrote in. Using only the main chat is fine too. The Direct Channel stays one chat.
+
+- **New chats are picked up by themselves,** usually at once and otherwise within about a minute.
+- **One question at a time,** oldest first over all chats, because the local model does one thing at a time. A long answer in one chat holds up the others.
+- **Discussions on objects are left out.**
+- **A chat that can't be used doesn't hold up the others.** Clair answers the rest and tries it again later.
+- Tested offline only so far (2027-01-02), not yet on the real bot.
+
+### How the chat works
 **If your messages never reach the bot,** look in the output of `anytype serve` for "space is offloaded: space is missing". On 2026-12-30 that stopped the Direct Channel until the owner tapped Connect again and sent a new message.
 
 - **Only the owner gets answers.** The code compares the author's member id in that channel with the owner's, before the model sees anything. If they don't match exactly, there is no reply.
 - **You can see that it is working.** After a second it puts 👀 on your message, and takes it off once the answer is posted. It also sends Anytype's status line ("Looking things up…" with moving dots), which the desktop and iOS code shows. The Android app can't show it (0.50.7 has no code for it), which is why there is a reaction too.
-- **It only writes in that chat and the home space:** replies, the status line, the 👀 and memories you confirmed. Your other spaces stay read-only.
-- **Each message is answered once, oldest first,** also those sent while it was off. The first time, it starts after the bot's last message in the chat.
+- **It only writes in those chats and the home space:** replies, the status line, the 👀 and memories you confirmed. Your other spaces stay read-only.
+- **Each message is answered once, oldest first,** also those sent while it was off. The first time, it starts after the bot's last message in each chat.
 - **Replies link to the objects they name,** and a tap opens them. The code adds the links, not the model, and only for objects it found in this answer. The model puts the number of the search result after each name, and the code takes it out and makes the link, so objects that share a name are kept apart by their id. If the model leaves the number out, such a name is followed by a link to each, labelled with when it was created. Your own properties are never used for this, as they can change or be missing. If a reply names none, it ends with "Looked at:" and up to three objects. `ask` shows plain text.
 - **After the computer was off, asleep or offline, it waits for Anytype to sync first.** It notices this when a message arrives more than a minute after you sent it. The API doesn't say when syncing is done, so it waits until nothing has changed for 15 seconds, and at most 3 minutes.
 - **Stopping it is safe.** With Ctrl+C or `systemctl --user stop clair`, a message it was working on is answered at the next start.
-- **Each question stands alone.** It doesn't remember earlier messages yet (Phase 3).
+- **Each question stands alone,** also within one chat. It doesn't remember earlier messages yet (Phase 3).
 - `--space`, `--model` and `--prompt` (before `serve`), and `--time-limit` and `--record` (after it), work as for `ask`.
 
 What it has answered is kept in `~/.local/state/clair/chat.db`: message ids only, no text.
@@ -176,7 +187,7 @@ Offline: a scripted fake model, and fake Ollama and Anytype servers. No key need
 | `clair/names.py` | Matching the names, values and dates a model writes to what exists |
 | `clair/anytype.py` | A read-only client for Anytype's native MCP (full tier). Only the code uses it |
 | `clair/loop.py` | One question in, always one reply out |
-| `clair/chat.py` | The chat interface, and the Direct Channel behind it |
+| `clair/chat.py` | The chat interface, and behind it the Direct Channel or the chats of a space |
 | `clair/triggers.py` | How closely a question fits a memory's trigger |
 | `clair/memory.py` | Memories: the draft, the yes, and the home space they are written to |
 | `clair/progress.py` | Shows what a command is doing |
@@ -237,7 +248,7 @@ The model reads the same instructions for every question, which on a slow machin
 Replies written by the code come from its own record of the turn: what it searched for and opened, and that nothing was changed. Thinking is never shown.
 
 ### No message is lost or answered twice
-- **The stream only wakes the service.** What to answer comes from reading the chat back to the checkpoint, the `state_id` of the newest message handled. That id is set when this machine stores a message, so one that arrives late still counts as new.
+- **The stream only wakes the service.** It is one stream for the whole space, and the chats are also read about once a minute in case it misses something. What to answer comes from reading each chat back to its own checkpoint, the `state_id` of the newest message handled there. A chat without one starts from the checkpoint that older versions kept for the whole space. That id is set when this machine stores a message, so one that arrives late still counts as new.
 - **A reply is tied to its message** by `reply_to` and an idempotency key. If the service stops between posting and noting it, it finds the reply and doesn't post another.
 - **A reply that can't be posted** is kept and tried again. A message that makes the service crash twice gets a fixed reply, so it can't block the others.
 - **Only one service can run** with the same checkpoint file.

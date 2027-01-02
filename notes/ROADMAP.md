@@ -16,7 +16,7 @@ Updated 2027-01-02. This replaces the phase lists in `2026-12-16-ollama-harness-
 
 4. **Memories created from the chat** (start of Phase 3, #17; the owner's idea), built 2026-12-31 with a `setup` command that picks the home space. First used from the phone the same day. See [the handoff note](2026-12-31-next-memories-from-chat.md).
 
-5. **Several chats in the home space** (#25; the owner's idea), moved from Phase 3 into the MVP on 2027-01-02. Not built; it comes after the fixes to step 3, because it changes the same code. See "Several chats" in Phase 2. *Done when* questions sent in two chats each get one answer, in their own chat, also after a restart, and a `yes` only affects the draft in its own chat.
+5. **Several chats in the home space** (#25; the owner's idea), moved from Phase 3 into the MVP and built on 2027-01-02. Tested offline only, not yet on the real bot. See "Several chats" in Phase 2. *Done when* questions sent in two chats each get one answer, in their own chat, also after a restart, and a `yes` only affects the draft in its own chat.
 
 Then the rest of Phase 3 (memory and retrieval) and Phase 4 (writes). Step 0 (cleanup) can be done alongside; it doesn't block the agent.
 
@@ -83,7 +83,7 @@ The bot can read every space it has joined, so without these rules anyone who ca
 
 > Tracked in GitHub issues: #14, #15, #16, #25.
 
-- `systemd --user` service watching your private chat with the bot, and no other (once #25 is built: every chat in the home space). It keeps a SQLite checkpoint (`state_id`), answers queued messages oldest first, sets the status line while working and links objects in replies.
+- `systemd --user` service watching your private chat with the bot, and no other: every chat in the home space, or the Direct Channel. It keeps a SQLite checkpoint (`state_id`), answers queued messages oldest first, sets the status line while working and links objects in replies.
 - **Several chats (moved here from Phase 3 on 2027-01-02, #25).** With everything in one chat, real questions and test prompts get mixed up, and it is hard to scroll back to an earlier conversation.
   - **You group them as you like:** make a chat in the home space for a topic, a project or testing, name it yourself, and group chats in collections. The owner finds both easy in Anytype (2027-01-02). Clair doesn't group chats itself yet; see "After Phase 4: Clair groups the chats".
   - **Clair answers in every chat there,** each time in the chat the message came from. The main chat keeps working as it does today, so using only that one is fine.

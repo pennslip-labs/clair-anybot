@@ -19,13 +19,18 @@ class FakeChat:
 
     def __init__(self, *messages):
         self.all, self.posted, self.broken, self.statuses, self.marks = list(messages), [], 0, [], []
+        self.ids, self.unusable = list(dict.fromkeys(["main", *(m.chat for m in messages)])), set()
 
     def from_owner(self, m): return m.author_id == OWNER
     def from_bot(self, m): return m.author_id == ME
-    def messages(self, after): return sorted(self.all, key=lambda m: m.order)
+    def chats(self): return self.ids
+    def messages(self, chat, after):
+        if chat in self.unusable:
+            raise ChatError("no", code=404)
+        return sorted((m for m in self.all if m.chat == chat), key=lambda m: m.order)
     def changes(self): yield
     def settle(self): self.settled = getattr(self, "settled", 0) + 1; return True
-    def status(self, text): self.statuses.append(text)
+    def status(self, chat, text): self.statuses.append((chat, text))
     def mark(self, m, on): self.marks.append((m.id, on, len(self.posted)))
 
     def reply(self, m, text):
@@ -33,11 +38,11 @@ class FakeChat:
             self.broken -= 1
             raise ChatError("cut")
         self.posted.append((m.id, text))
-        self.all.append(msg(f"r-{m.id}", 50 + len(self.all), ME, reply_to=m.id))
+        self.all.append(msg(f"r-{m.id}", 50 + len(self.all), ME, reply_to=m.id, chat=m.chat))
 
 
-def msg(id, n, author=OWNER, text="q", order=None, reply_to="", late=0):
-    return Message(id, f"{n:03}", f"{order or n:03}", author, text, reply_to, late)
+def msg(id, n, author=OWNER, text="q", order=None, reply_to="", late=0, chat="main", sent=0):
+    return Message(id, f"{n:03}", f"{order or n:03}", author, text, reply_to, late, chat, sent)
 
 
 class QueueTest(unittest.TestCase):
@@ -130,7 +135,7 @@ class QueueTest(unittest.TestCase):
             if question == "bad":
                 raise TypeError("x")
             return "fine"
-        chat, checkpoint, log = FakeChat(Message("a", "001", "001", OWNER, "bad"), Message("b", "002", "002", OWNER, "good")), Checkpoint(":memory:"), []
+        chat, checkpoint, log = FakeChat(msg("a", 1, text="bad"), msg("b", 2, text="good")), Checkpoint(":memory:"), []
         self.addCleanup(checkpoint.close)
         Service(chat, checkpoint, respond, log=log.append).catch_up()
         self.assertEqual(chat.posted, [("a", FAILED), ("b", "fine")])
@@ -200,6 +205,72 @@ class QueueTest(unittest.TestCase):
         self.service(chat).follow()
         self.assertEqual(self.idle, 1)
 
+    def test_several_chats_are_one_queue_and_each_answer_stays_in_its_chat(self):
+        chat = FakeChat(msg("a", 1, sent=10), msg("c", 2, sent=30), msg("b", 3, chat="work", text="w", sent=20))
+        with mock.patch("clair.service.MARK_AFTER", 0):
+            self.service(chat).follow()
+        self.assertEqual([p[0] for p in chat.posted], ["a", "b", "c"])
+        self.assertEqual({m.reply_to: m.chat for m in chat.all if m.reply_to}, {"a": "main", "b": "work", "c": "main"})
+        self.assertEqual(list(dict.fromkeys(where for where, _ in chat.statuses)), ["main", "work"])
+        chat.all.append(msg("d", 90, chat="work"))
+        self.service(chat).follow()  # a restart
+        self.assertEqual([p[0] for p in chat.posted], ["a", "b", "c", "d"])
+
+    def test_a_chat_made_while_it_runs_is_picked_up_and_a_removed_one_is_left(self):
+        chat = FakeChat(msg("a", 1))
+        s = self.service(chat)
+        s.follow()
+        chat.ids = ["main", "new"]
+        chat.all += [msg("b", 90, chat="new"), msg("c", 91, chat="gone")]
+        s.follow()
+        self.assertEqual([p[0] for p in chat.posted], ["a", "b"])
+
+    def test_the_checkpoint_from_before_there_were_several_chats_counts_for_all(self):
+        self.checkpoint.save("dm", "050")
+        chat = FakeChat(msg("a", 40), msg("old", 30, chat="other"), msg("new", 60, chat="other"), msg("b", 61))
+        self.service(chat).follow()
+        self.assertEqual(sorted(p[0] for p in chat.posted), ["b", "new"])
+        self.assertEqual(self.checkpoint.state("dm"), "050")
+
+    def test_in_a_new_chat_a_cut_connection_does_not_lose_the_second_question(self):
+        chat = FakeChat(msg("a", 1), msg("b", 2))
+        s, reply = self.service(chat), chat.reply
+        def cut(m, text):
+            if m.id == "b" and not chat.broken:
+                chat.broken = 1
+            reply(m, text)
+        chat.reply = cut
+        with self.assertRaises(ChatError):
+            s.catch_up()
+        chat.reply = reply
+        self.service(chat).catch_up()
+        self.assertEqual([p[0] for p in chat.posted], ["a", "b"])
+
+    def test_a_chat_that_cannot_be_used_does_not_hold_up_the_others(self):
+        chat = FakeChat(msg("a", 1, sent=1), msg("b", 2, chat="bad", sent=2), msg("c", 3, sent=3), msg("d", 4, chat="unread"))
+        chat.unusable.add("unread")
+        reply = chat.reply
+        def refuse(m, text):
+            if m.chat == "bad":
+                raise ChatError("no", code=404)
+            reply(m, text)
+        chat.reply = refuse
+        s = self.service(chat)
+        with self.assertRaises(ChatError):
+            s.catch_up()
+        self.assertEqual([p[0] for p in chat.posted], ["a", "c"])
+        chat.reply, chat.unusable = reply, set()
+        s.catch_up()
+        self.assertEqual(([p[0] for p in chat.posted][2:], len(self.asked)), (["d", "b"], 4))
+
+    def test_nothing_goes_on_in_any_chat_once_the_space_is_not_private(self):
+        chat = FakeChat(msg("a", 1), msg("b", 2, chat="work"))
+        def refuse(m, text): raise ChatError("members have changed", fatal=True, code=200)
+        chat.reply = refuse
+        with self.assertRaises(ChatError):
+            self.service(chat).catch_up()
+        self.assertEqual(self.asked, ["q"])
+
     def test_only_one_service_at_a_time(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "new", "chat.db")
@@ -220,7 +291,7 @@ class QueueTest(unittest.TestCase):
         self.assertEqual(waits, [1, 2])
 
 
-def direct_channel(messages=(), post=(201, {"id": "new"}), stream=b"", joined=()):
+def direct_channel(messages=(), post=(201, {"id": "new"}), stream=b"", joined=(), space_stream=(200, b"")):
     """A bot with a shared space, the owner's Direct Channel and someone else's."""
     def member(space, who, role): return {"id": f"_{space}_{who}", "name": who.title(), "identity": f"ID-{who}", "role": role}
     members = {"shared": [member("shared", "bot", "editor"), member("shared", "sam", "owner")],
@@ -241,7 +312,9 @@ def direct_channel(messages=(), post=(201, {"id": "new"}), stream=b"", joined=()
         if rest == "members":
             return 200, {}, {"data": members[space] + [member(space, who, "viewer") for who in joined]}
         if rest == "chats":
-            return 200, {}, {"data": [{"id": "x"}, {"id": "main", "is_main": True}]}
+            return 200, {}, {"data": [{"id": "x"}, {"id": "main", "is_main": True}, {"id": "talk", "parent_id": "object"}]}
+        if rest == "chats/stream":
+            return space_stream[0], {"Content-Type": "text/event-stream"}, space_stream[1]
         if rest == "chats/main/messages/stream":
             return 200, {"Content-Type": "text/event-stream"}, stream
         if rest == "chats/main/messages" and method == "GET":
@@ -299,8 +372,8 @@ class DirectChannelTest(unittest.TestCase):
         rows[3]["deleted"] = True
         with direct_channel(rows) as s:
             chat = DirectChannel("KEY", "ID-sam", s.url)
-            self.assertEqual([m.id for m in chat.messages("1")], ["1", "2", "3"])
-            self.assertEqual([m.id for m in chat.messages("9")], ["3"])  # nothing new on the newest page
+            self.assertEqual([m.id for m in chat.messages("main", "1")], ["1", "2", "3"])
+            self.assertEqual([m.id for m in chat.messages("main", "9")], ["3"])  # nothing new on the newest page
 
     def test_reply_is_tied_to_the_message_and_cannot_mention(self):
         with direct_channel() as s:
@@ -347,6 +420,31 @@ class DirectChannelTest(unittest.TestCase):
         with direct_channel(stream=b'id: 1\nevent: message_added\ndata: {}\n\nevent: heartbeat\ndata: {}\n\n') as s:
             self.assertEqual(len(list(DirectChannel("KEY", "ID-sam", s.url).changes())), 2)
 
+    def test_a_space_has_several_chats_and_the_direct_channel_one(self):
+        with direct_channel() as s:
+            self.assertEqual(DirectChannel("KEY", "ID-sam", s.url).chats(), ["main"])
+            chat = DirectChannel("KEY", "ID-sam", s.url, "shared")
+            self.assertEqual(chat.chats(), ["main", "x"])  # not the discussion on an object
+            s.requests.clear()
+            chat.status("x", "..."), chat.reply(msg("m1", 1, chat="x"), "a"), chat.mark(msg("m1", 1, chat="x"), True)
+            self.assertEqual({"/".join(r[1].split("/")[4:6]) for r in s.requests if r[0] == "POST"}, {"chats/x"})
+
+    def test_a_space_wakes_for_each_message_and_each_new_chat(self):
+        events = b"".join(b"event: %s\ndata: {}\n\n" % e for e in
+                          (b"chat_added", b"chat_added", b"snapshot_complete", b"state_updated", b"message_added", b"chat_added", b"heartbeat"))
+        with direct_channel(space_stream=(200, events)) as s:
+            self.assertEqual(len(list(DirectChannel("KEY", "ID-sam", s.url, "shared").changes())), 3)
+            with mock.patch("clair.chat.LOOK_EVERY", 0):  # whatever the stream says, it looks now and then
+                self.assertGreater(len(list(DirectChannel("KEY", "ID-sam", s.url, "shared").changes())), 7)
+
+    def test_without_the_space_stream_the_main_chats_has_to_do(self):
+        stream = b"event: message_added\ndata: {}\n\n"
+        with direct_channel(stream=stream, space_stream=(500, b"")) as s:
+            self.assertEqual(len(list(DirectChannel("KEY", "ID-sam", s.url, "shared").changes())), 2)
+        for status in (401, 429):
+            with direct_channel(stream=stream, space_stream=(status, b"")) as s, self.assertRaises(ChatError):
+                list(DirectChannel("KEY", "ID-sam", s.url, "shared").changes())
+
     def test_a_mark_ends_up_as_asked_whatever_was_there(self):
         for first, on, calls in ((True, True, 1), (False, True, 2), (False, False, 1), (True, False, 2)):
             with self.subTest(first=first, on=on), direct_channel() as s:
@@ -363,7 +461,7 @@ class DirectChannelTest(unittest.TestCase):
     def test_only_posts_in_the_owners_channel(self):
         with direct_channel() as s:
             chat = DirectChannel("KEY", "ID-sam", s.url)
-            chat.status("x")
+            chat.status("main", "x")
             chat.reply(msg("m1", 1), "x")
         self.assertEqual({r[1] for r in s.requests if r[0] != "GET"}, {"/v2/spaces/dm/chats/main/status", "/v2/spaces/dm/chats/main/messages"})
 

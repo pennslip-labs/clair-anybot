@@ -219,9 +219,30 @@ class DeskTest(unittest.TestCase):
         desk.connect(self.home, lambda use: use(spaces(*self.memories)), self.model)
         return desk
 
-    def say(self, desk, text, round=None):
+    def say(self, desk, text, round=None, chat="main"):
         self.n += 1
-        return desk.handle(Message(f"q{self.n}", "", "", OWNER, text), round or self.n)
+        return desk.handle(Message(f"q{self.n}", "", "", OWNER, text, chat=chat), round or self.n)
+
+    def test_a_yes_counts_only_in_the_chat_of_the_draft(self):
+        desk = self.desk(draft_call(**IMPACT_CALL))
+        self.say(desk, "remember: a")
+        self.assertIn("in this chat", self.say(desk, "yes", chat="other"))
+        self.assertEqual(desk.reminder(), "")
+        self.assertIn("no memory open", self.say(desk, "trigger: x", chat="other"))
+        self.assertEqual(self.home.saved, [])
+        self.assertIn("Saved", self.say(desk, "yes"))
+
+    def test_a_draft_is_shown_again_if_another_chat_saved_something_about_it(self):
+        desk = self.desk(draft_call(**IMPACT_CALL))
+        self.say(desk, "remember: a")
+        self.say(desk, "remember: a", chat="other")
+        self.assertIn("Saved", self.say(desk, "yes", chat="other"))
+        again = self.say(desk, "yes")
+        self.assertIn("from another chat", again)
+        self.assertIn("This replaces", again)
+        self.assertEqual(len(self.home.saved), 1)
+        self.assertIn("Saved", self.say(desk, "yes"))
+        self.assertEqual(len(self.home.saved), 2)
 
     def test_nothing_is_saved_before_the_yes(self):
         desk = self.desk(draft_call(**IMPACT_CALL))
