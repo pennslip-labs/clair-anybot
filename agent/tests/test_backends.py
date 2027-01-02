@@ -17,6 +17,7 @@ from clair.chat import ChatError
 from clair.knowledge import KnowledgeError
 from clair.model import ModelError
 from clair.ollama import OllamaModel, base_url, split_thinking
+from clair.service import Checkpoint
 
 from .fakes import FULL_TIER, FakeAnytype, FakeServer, home_data
 from .test_service import FakeChat, msg
@@ -287,8 +288,55 @@ class CommandTest(unittest.TestCase):
             with open(os.path.join(d, "r")) as f:
                 self.assertNotIn('Space \\"Work', f.read())
         self.assertEqual((code, out), (1, ""))
-        self.assertEqual(chat.posted, [("m1", "In January.\n\n\\[preloaded\\]")])
+        self.assertEqual(chat.posted, [("m1", "In January.\n\nLooked at: [Renew passport](anytype://object?objectId=o1&spaceId=aaa111)\n\n\\[preloaded\\]")])
         self.assertIn("Ready. Instructions: preloaded", err)
+
+    def service(self, argv, folder, **env):
+        """Runs `service` with a stand-in for systemctl. Returns (exit code, stdout, stderr, the systemctl commands)."""
+        asked = []
+        with mock.patch("clair.background.systemctl", lambda *a: asked.append(a[0])), mock.patch("clair.background.active", lambda: False), \
+                mock.patch("clair.background.bot_in_background", lambda: False):
+            return *self.run_main(argv, {"XDG_CONFIG_HOME": folder, "XDG_STATE_HOME": folder, "ANYTYPE_API_KEY": "KEY", "CLAIR_OWNER": "x", **env}), asked
+
+    def test_the_background_service_is_installed_and_removed(self):
+        with tempfile.TemporaryDirectory() as d:
+            path, unit = os.path.join(d, "clair", "env"), os.path.join(d, "systemd", "user", "clair.service")
+            code, out, err, asked = self.service(["--space", "My 100% $pace", "service", "install"], d, ANYTYPE_API_KEY='K"E\\Y')
+            self.assertEqual((code, asked), (0, ["--version", "daemon-reload", "enable", "restart"]))
+            self.assertNotIn('K"E', out + err)
+            self.assertIn("anytype service install", err)
+            self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+            with open(path) as f:
+                self.assertEqual(f.read(), 'ANYTYPE_API_KEY="K\\"E\\\\Y"\nCLAIR_OWNER="x"\n')
+            with open(unit) as f:
+                text = f.read()
+            self.assertIn('"clair" "--space" "My 100%% $$pace" "serve"', text)
+            self.assertNotIn("KEY", text)
+            with open(path, "a") as f:
+                f.write("MINE=1\n")
+            self.service(["service", "install"], d)
+            with open(path) as f:
+                self.assertEqual(f.read(), 'MINE=1\nANYTYPE_API_KEY="KEY"\nCLAIR_OWNER="x"\n')
+            self.assertEqual(self.service(["service", "remove"], d)[::3], (0, ["disable", "daemon-reload"]))
+            self.assertFalse(os.path.exists(unit))
+            with open(path) as f:
+                self.assertEqual(f.read(), "MINE=1\n")
+            self.assertEqual(self.service(["service", "remove"], d)[::3], (0, []))
+
+    def test_the_background_service_needs_setup_and_no_other_service(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIn("clair setup", self.service(["service", "install"], d, CLAIR_OWNER="")[2])
+            running = Checkpoint(os.path.join(d, "clair", "chat.db"))
+            self.addCleanup(running.close)
+            code, _, err, asked = self.service(["service", "install"], d)
+            self.assertEqual((code, asked, os.path.exists(os.path.join(d, "clair", "env"))), (1, [], False))
+            self.assertIn("already running", err)
+
+    def test_without_systemd_nothing_is_written(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch("clair.background.subprocess.run", side_effect=FileNotFoundError):
+            code, _, err = self.run_main(["service", "install"], {"XDG_CONFIG_HOME": d, "XDG_STATE_HOME": d, "ANYTYPE_API_KEY": "KEY", "CLAIR_OWNER": "x"})
+            self.assertEqual((code, os.path.exists(os.path.join(d, "clair", "env"))), (1, False))
+            self.assertIn("needs systemd", err)
 
     def test_no_key(self):
         self.assertEqual(self.run_main(["check"], {})[0], 2)

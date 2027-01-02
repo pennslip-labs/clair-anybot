@@ -31,7 +31,7 @@ Anytype chat  <-->  agent  <-->  model (Ollama first, cloud later)
 | Phase | What | State |
 |---|---|---|
 | 1 | Test the native MCP and choose a local model | Done |
-| 2 | Read-only agent in an Anytype chat (MVP) | **In progress**: answers from the phone in a private chat; object links, waiting for sync and background running are left |
+| 2 | Read-only agent in an Anytype chat (MVP) | **In progress**: answers from the phone in a private chat; the test with the computer off is left |
 | 3 | Memory and search | **In progress**: memories created from the chat work |
 | 4 | Writes from chat, with checks and confirmation | Planned |
 | After 4 | Tools and prompts stored as objects in your space, and optional shared memories | Planned |

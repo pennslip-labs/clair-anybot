@@ -40,7 +40,7 @@ The space where the agent keeps what is its own: its Memory type and your memori
 1. In Anytype, make a new space and add only the bot to it, as Editor.
 2. Run `python3 -m clair setup` and pick it from the list. Only spaces that you own, with just you and the bot in them, can be picked. Pick one made for this.
 
-`setup` creates the Memory type there and saves the choice in `~/.config/clair/config.json`, with your identity (so `CLAIR_OWNER` isn't needed) and the keyword. It never saves the API key. Run it again to choose another space; memories aren't moved. `--home NAME` skips the list, and `--keyword WORD` changes the word that starts a memory.
+`setup` creates the Memory type there and saves the choice in `~/.config/clair/config.json`, with your identity (so `CLAIR_OWNER` isn't needed) and the keyword. It never saves the API key (only [`service install`](#keep-it-running) does). Run it again to choose another space; memories aren't moved. `--home NAME` skips the list, and `--keyword WORD` changes the word that starts a memory.
 
 `serve` then answers in the home space's chat. `serve --chat-space ""` uses the Direct Channel instead.
 
@@ -138,6 +138,8 @@ python3 -m clair serve            # Ctrl+C stops it
 - **You can see that it is working.** After a second it puts 👀 on your message, and takes it off once the answer is posted. It also sends Anytype's status line ("Looking things up…" with moving dots), which the desktop and iOS code shows. The Android app can't show it (0.50.7 has no code for it), which is why there is a reaction too.
 - **It only writes in that chat and the home space:** replies, the status line, the 👀 and memories you confirmed. Your other spaces stay read-only.
 - **Each message is answered once, oldest first,** also those sent while it was off. The first time, it starts after the bot's last message in the chat.
+- **Replies link to the objects they name,** and a tap opens them. The code adds the links, not the model, and only for objects it found in this answer. A name that two of them share isn't linked. If a reply names none, it ends with "Looked at:" and up to three objects. `ask` shows plain text.
+- **After the computer was off, asleep or offline, it waits for Anytype to sync first.** It notices this when a message arrives more than a minute after you sent it. The API doesn't say when syncing is done, so it waits until nothing has changed for 15 seconds, and at most 3 minutes.
 - **Stopping it is safe.** With Ctrl+C or `systemctl --user stop clair`, a message it was working on is answered at the next start.
 - **Each question stands alone.** It doesn't remember earlier messages yet (Phase 3).
 - `--space`, `--model` and `--prompt` (before `serve`), and `--time-limit` and `--record` (after it), work as for `ask`.
@@ -145,15 +147,18 @@ python3 -m clair serve            # Ctrl+C stops it
 What it has answered is kept in `~/.local/state/clair/chat.db`: message ids only, no text.
 
 ### Keep it running
-[`clair.service`](clair.service) starts it when you log in. Put the settings in a file only you can read, outside the repo:
+On Linux with systemd, Clair can run in the background from the moment you log in. In the shell where `ANYTYPE_API_KEY` is set, after `setup`, and with no `serve` running in a terminal:
 
 ```
-mkdir -p ~/.config/clair ~/.config/systemd/user
-(umask 077; ${EDITOR:-nano} ~/.config/clair/env)    # ANYTYPE_API_KEY=... and CLAIR_OWNER=..., one per line
-cp clair.service ~/.config/systemd/user/            # change WorkingDirectory if the repo is elsewhere
-systemctl --user daemon-reload && systemctl --user enable --now clair
-journalctl --user -u clair -f                       # what it is doing
+python3 -m clair service install     # also after changing the key or an option; options such as --model go before `service`
+journalctl --user -u clair -f        # what it is doing
+python3 -m clair service remove      # stops it and deletes the saved key
 ```
+
+- **The key is saved** in `~/.config/clair/env`, unencrypted, in a file only you can read. This is the only command that saves it.
+- **The bot has to start by itself too,** or nothing is answered after a restart. Stop `anytype serve`, then run `anytype service install` and `anytype service start`.
+- **After updating the code:** `systemctl --user restart clair`. If you move the repo, install it again.
+- To start at boot, before you log in: `loginctl enable-linger`.
 
 ## Tests
 ```
@@ -175,6 +180,7 @@ Offline: a scripted fake model, and fake Ollama and Anytype servers. No key need
 | `clair/triggers.py` | How closely a question fits a memory's trigger |
 | `clair/memory.py` | Memories: the draft, the yes, and the home space they are written to |
 | `clair/progress.py` | Shows what a command is doing |
+| `clair/background.py` | Installs the background service |
 | `clair/settings.py` | What `setup` saves |
 | `clair/rest.py` | Requests to the REST API, for the chat and the home space |
 | `clair/service.py` | The queue and the checkpoint: what is still to be answered |

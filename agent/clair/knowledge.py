@@ -34,6 +34,9 @@ class KnowledgeBase(Protocol):
     def complete(self, question: str, reply: str, last: str) -> str:
         """The model's reply with the list of a long result put in by the code. last: the tool the model used last."""
 
+    def cite(self, reply: str) -> str:
+        """The finished reply as Markdown, with links to the objects it names. If it names none, it gets the ones looked at."""
+
 
 class ToolGate:
     def __init__(self, kb):

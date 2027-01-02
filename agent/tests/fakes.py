@@ -59,6 +59,9 @@ class FakeKB:
     def complete(self, question, reply, last):
         return reply
 
+    def cite(self, reply):
+        return reply
+
     def tools(self):
         return TOOLS
 

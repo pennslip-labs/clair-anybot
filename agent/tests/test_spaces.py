@@ -185,6 +185,49 @@ class SpacesTest(unittest.TestCase):
         self.assertNotIn("disagree", self.kb.call("search", {"type": "Chore", "where": [where("Status", "is not", "Done")]})[0])
         self.assertTrue(self.kb.call("search", {"type": "Chore", "where": [where("Status", "is", "To do")]})[1])
 
+    def test_names_become_links(self):
+        def to(name, id, space="aaa111"): return f"[{name}](anytype://object?objectId={id}&spaceId={space})"
+        self.data["objects"].append({**self.data["objects"][0], "id": "o9", "name": "Sam's [old] list"})
+        self.kb = AnytypeSpaces(Direct(FakeAnytype(self.data)))
+        self.kb.call("search", {"type": "Task"})
+        self.kb.call("search", {"type": "Book"})
+        for reply, want in (
+                ("It is **Renew passport**, due soon. Renew passport!", f"It is **{to('Renew passport', 'o1')}**, due soon. Renew passport!"),
+                ("fix bike and Send invoice", f"{to('fix bike', 'o2')} and {to('Send invoice', 'o8', 'bbb222')}"),
+                ("A dune. Dune.", f"A dune. {to('Dune', 'o6')}."),  # one word only as it is written
+                ("Sam’s [old] list", to("Sam’s \\[old\\] list", "o9")),
+                ("`Fix bike` [Fix bike](x) Fix bikes", None)):
+            with self.subTest(reply):
+                got = self.kb.cite(reply)
+                self.assertEqual(got.split("\n\nLooked at")[0], want or reply)
+
+    def test_a_name_two_objects_share_is_not_linked(self):
+        self.data["objects"].append({**self.data["objects"][7], "id": "o9", "name": "Fix bike"})
+        self.kb = AnytypeSpaces(Direct(FakeAnytype(self.data)))
+        self.kb.call("search", {"words": "bike"})
+        self.assertEqual(self.kb.cite("Fix bike").split("\n")[0], "Fix bike")
+        self.assertIn("objectId=o9&spaceId=bbb222", self.kb.cite("Fix bike"))  # both are named below it
+
+    def test_a_reply_that_names_nothing_says_what_was_looked_at(self):
+        self.assertEqual(self.kb.cite("Hello"), "Hello")
+        self.kb.call("search", {"words": "beans"})
+        found = "Yes.\n\nLooked at: [Garden plan](anytype://object?objectId=o5&spaceId=aaa111)"
+        self.assertEqual(self.kb.cite("Yes."), found)
+        self.kb.call("open", {"number": 1})
+        self.kb.call("search", {"type": "Task"})
+        self.assertEqual(self.kb.cite("Yes."), found)  # what was opened counts more
+
+    def test_every_row_of_a_long_list_is_linked(self):
+        task = self.data["objects"][0]
+        self.data["objects"] += [{**task, "id": f"x{i}", "name": "Same name"} for i in range(9)]
+        self.kb = AnytypeSpaces(Direct(FakeAnytype(self.data)))
+        self.kb.recall("q")
+        self.kb.call("search", {"type": "Task"})
+        reply = self.kb.complete("Which tasks?", "You have 14.", "search")
+        cited = self.kb.cite(reply)
+        self.assertEqual(cited.count("anytype://object"), 14)
+        self.assertEqual(len({ln.partition("objectId=")[2] for ln in cited.splitlines()[2:]}), 14)
+
     def test_formats(self):
         self.assertEqual(self.names(type="Book", where=[where("Rating", "more than", 3)]), ["Dune"])  # and "abc" in a number doesn't break it
         self.assertEqual(self.names(type="Task", where=[where("Due date", "less than", "2027-02-01")]), ["Renew passport"])

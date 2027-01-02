@@ -4,6 +4,7 @@
   python3 -m clair check            can the model and the bot be used?
   python3 -m clair ask "question"   answer one question
   python3 -m clair serve            answer the owner in the home space, or their Direct Channel with the bot
+  python3 -m clair service install  do that in the background, from login on
 """
 import argparse
 import json
@@ -12,7 +13,7 @@ import signal
 import sys
 import time
 
-from . import settings
+from . import background, settings
 from .anytype import AnytypeMCP
 from .chat import DirectChannel
 from .knowledge import KnowledgeError, ToolGate
@@ -28,6 +29,7 @@ from .spaces import AnytypeSpaces
 
 
 progress = Progress()
+DEFAULTS = {"model": DEFAULT_MODEL, "think": "on", "num-ctx": 8192, "prompt": "auto"}
 
 
 def note(text):
@@ -135,7 +137,10 @@ def serve(a, key, model, saved):
 
         def respond(question):
             try:
-                turn = with_spaces(lambda kb, ready: answer(model, kb, question, time_limit=a.time_limit, instructions=ready))
+                def ask(kb, ready):
+                    turn = answer(model, kb, question, time_limit=a.time_limit, instructions=ready)
+                    return turn, kb.cite(turn.reply)
+                turn, reply = with_spaces(ask)
             except KnowledgeError as e:
                 note(f"Error: {e}")
                 return "I can't read your spaces right now, so I couldn't look this up. Nothing in Anytype was changed."
@@ -146,7 +151,7 @@ def serve(a, key, model, saved):
             if a.record:
                 save_record(a.record, turn)
             waiting = desk.reminder()
-            return f"{turn.reply}\n\n{waiting + chr(10) * 2 if waiting else ''}\\[{turn.prompting}\\]"  # escaped: the chat reads Markdown
+            return f"{reply}\n\n{waiting + chr(10) * 2 if waiting else ''}\\[{turn.prompting}\\]"  # escaped: the chat reads Markdown
 
         def prepare():
             try:
@@ -173,6 +178,32 @@ def serve(a, key, model, saved):
         checkpoint.close()
 
 
+def service(a, saved):
+    """Install or remove the background service."""
+    if a.action == "remove":
+        print("Stopped and removed the background service, and deleted the saved key." if background.remove() else "There was no background service.")
+        return 0
+    if not saved.get("home_space") and not os.environ.get("CLAIR_OWNER", "").strip():
+        note("Choose the home space first: python3 -m clair setup")
+        return 1
+    if not background.active():
+        try:
+            Checkpoint(default_path()).close()
+        except ChatError:
+            note("The chat service is already running in a terminal. Stop it there with Ctrl+C, then run this again.")
+            return 1
+    options = [x for name in a.space or [] for x in ("--space", name)]
+    for name, value in (("model", a.model), ("think", a.think), ("num-ctx", a.num_ctx), ("prompt", a.prompt)):
+        options += [f"--{name}", str(value)] if value != DEFAULTS[name] else []
+    background.install(options)
+    print(f"Clair now runs in the background, and starts when you log in. The API key is saved in {background.env_path()}, which only you can read.\n"
+          "See what it does: journalctl --user -u clair -f\nStop and remove it: python3 -m clair service remove")
+    if background.bot_in_background() is False:
+        note("Warning: the bot itself (anytype-cli) doesn't start by itself yet, so nothing is answered after a restart. "
+             "Stop `anytype serve`, then run: anytype service install && anytype service start")
+    return 0
+
+
 def main(argv=None):
     """Run a command. Returns its exit code: 130 if it was stopped with Ctrl+C."""
     progress.keep = False
@@ -196,10 +227,10 @@ def run(argv):
                                 epilog="Environment: ANYTYPE_API_KEY (the bot's key, required), ANYTYPE_API_BASE_URL, OLLAMA_HOST, "
                                        "CLAIR_OWNER (your Anytype identity, for serve; run it without to see who it can be).")
     p.add_argument("--model", default=DEFAULT_MODEL, help=f"Ollama model (default {DEFAULT_MODEL})")
-    p.add_argument("--think", choices=["on", "off"], default="on", help="the model's thinking mode (default on)")
-    p.add_argument("--num-ctx", type=int, default=8192, help="context window in tokens (default 8192, as benchmarked)")
+    p.add_argument("--think", choices=["on", "off"], default=DEFAULTS["think"], help="the model's thinking mode (default on)")
+    p.add_argument("--num-ctx", type=int, default=DEFAULTS["num-ctx"], help="context window in tokens (default 8192, as benchmarked)")
     p.add_argument("--space", action="append", metavar="NAME", help="use only this space and read no others (can be repeated; default: every space)")
-    p.add_argument("--prompt", choices=["auto", "short"], default="auto",
+    p.add_argument("--prompt", choices=["auto", "short"], default=DEFAULTS["prompt"],
                    help="auto: read the full instructions ahead and keep the model in memory, or use short ones if that isn't possible. "
                         "short: always short, and free the memory sooner (default auto)")
     sub = p.add_subparsers(dest="command", required=True)
@@ -220,8 +251,17 @@ def run(argv):
                      help='answer in this space\'s chat. Only you and the bot may be in it. "" is the Direct Channel '
                           "(default: CLAIR_CHAT_SPACE, else the home space, else the Direct Channel)")
     chat.add_argument("--state", metavar="FILE", help=f"where to remember what was answered (default {default_path()})")
+    unit = sub.add_parser("service", help="run the chat service in the background, from login on (needs systemd)")
+    unit.add_argument("action", choices=["install", "remove"], help="install: save this shell's ANYTYPE_API_KEY and settings in a file only you can "
+                                                                    "read, and start it. Options before `service`, such as --model, are kept")
     a = p.parse_args(argv)
 
+    if a.command == "service" and a.action == "remove":  # needs no key
+        try:
+            return service(a, {})
+        except background.CannotInstall as e:
+            note(f"Error: {e}")
+            return 1
     key = os.environ.get("ANYTYPE_API_KEY", "").strip()
     if not key:
         note("ANYTYPE_API_KEY is not set. Export the bot's key in this shell first.")
@@ -231,6 +271,12 @@ def run(argv):
     except ValueError as e:
         note(f"Error: {e}")
         return 1
+    if a.command == "service":
+        try:
+            return service(a, saved)
+        except (background.CannotInstall, OSError) as e:
+            note(f"Error: {e}")
+            return 1
     if a.command == "setup":
         try:
             return setup(a, key, saved)
